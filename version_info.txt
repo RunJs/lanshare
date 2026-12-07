@@ -1,0 +1,30 @@
+VSVersionInfo(
+  ffi=FixedFileInfo(
+    filevers=(1, 0, 0, 0),
+    prodvers=(1, 0, 0, 0),
+    mask=0x3f,
+    flags=0x0,
+    OS=0x40004,
+    fileType=0x1,
+    subtype=0x0,
+    date=(0, 0)
+  ),
+  kids=[
+    StringFileInfo([
+      StringTable(
+        u'080404B0',
+        [
+          StringStruct(u'CompanyName', u'轻享'),
+          StringStruct(u'FileDescription', u'轻享 · 局域网文件共享（单文件、免安装）'),
+          StringStruct(u'FileVersion', u'1.0.0'),
+          StringStruct(u'InternalName', u'LanShare'),
+          StringStruct(u'LegalCopyright', u'MIT License'),
+          StringStruct(u'OriginalFilename', u'轻享-v1.0.0.exe'),
+          StringStruct(u'ProductName', u'轻享'),
+          StringStruct(u'ProductVersion', u'1.0.0')
+        ]
+      )
+    ]),
+    VarFileInfo([VarStruct(u'Translation', [2052, 1200])])
+  ]
+)

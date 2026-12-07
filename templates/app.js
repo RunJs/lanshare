@@ -1,0 +1,1141 @@
+/* 轻享前端逻辑 —— 模板可直接编辑 */
+const $ = (id) => document.getElementById(id);
+const state = {
+  user: null, net: {}, title: '轻享', path: '', items: [], selected: new Set(), copyUrl: '',
+  tab: 'files', logOffset: 0, logLimit: 20, logTotal: 0, users: [], config: null, fw: null,
+  lanIps: [], port: 0
+};
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+/* ==== QR-BEGIN ====
+   精简二维码生成器：Byte 模式 / 纠错 L / 版本 1–5（最多 106 字节，够装局域网地址）。
+   只为实现"扫码打开管理页"，故不支持中文模式、数字模式与更高纠错级别。
+   正确性由 tests/qr_check.js 与 Python qrcode 库逐模块比对保证，改动算法后必须重跑。
+   ==== QR-END ==== */
+const QRMini = (function () {
+  // 版本 1–5 / 纠错 L：总码字、数据码字、纠错码字、对齐图案中心坐标
+  const CAP = [
+    { data: 19,  ecc: 7,  align: [] },
+    { data: 34,  ecc: 10, align: [6, 18] },
+    { data: 55,  ecc: 15, align: [6, 22] },
+    { data: 80,  ecc: 20, align: [6, 26] },
+    { data: 108, ecc: 26, align: [6, 30] }
+  ];
+  const EXP = new Uint8Array(512), LOG = new Uint8Array(256);
+  (function () {
+    let x = 1;
+    for (let i = 0; i < 255; i++) { EXP[i] = x; LOG[x] = i; x <<= 1; if (x & 0x100) x ^= 0x11d; }
+    for (let i = 255; i < 512; i++) EXP[i] = EXP[i - 255];
+  })();
+  const mul = (a, b) => (a === 0 || b === 0) ? 0 : EXP[LOG[a] + LOG[b]];
+
+  function genPoly(deg) {
+    let p = [1];
+    for (let i = 0; i < deg; i++) {
+      const n = new Array(p.length + 1).fill(0);
+      for (let j = 0; j < p.length; j++) { n[j] ^= p[j]; n[j + 1] ^= mul(p[j], EXP[i]); }
+      p = n;
+    }
+    return p;
+  }
+  function eccBytes(data, deg) {
+    const gen = genPoly(deg), res = new Uint8Array(deg);
+    for (let i = 0; i < data.length; i++) {
+      const f = data[i] ^ res[0];
+      for (let j = 0; j < deg - 1; j++) res[j] = res[j + 1] ^ mul(gen[j + 1], f);
+      res[deg - 1] = mul(gen[deg], f);
+    }
+    return res;
+  }
+  function toBytes(text) {
+    const out = [];
+    for (let i = 0; i < text.length; i++) {
+      const c = text.charCodeAt(i);
+      if (c < 0x80) out.push(c);
+      else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));
+      else out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+    }
+    return out;
+  }
+  function chooseVersion(n) {
+    for (let v = 1; v <= CAP.length; v++) {
+      if (4 + 8 + 8 * n + 4 <= CAP[v - 1].data * 8) return v;
+    }
+    return 0;
+  }
+  function encode(bytes, ver) {
+    const cap = CAP[ver - 1], bits = [];
+    const push = (v, len) => { for (let k = len - 1; k >= 0; k--) bits.push((v >> k) & 1); };
+    push(4, 4);                       // 模式指示符：Byte
+    push(bytes.length, 8);            // 版本 1–9 的字符计数是 8 位
+    for (const b of bytes) push(b, 8);
+    const capBits = cap.data * 8;
+    for (let i = 0; i < 4 && bits.length < capBits; i++) bits.push(0);   // 终止符
+    while (bits.length % 8) bits.push(0);
+    const out = [];
+    for (let i = 0; i < bits.length; i += 8) {
+      let v = 0;
+      for (let j = 0; j < 8; j++) v = (v << 1) | bits[i + j];
+      out.push(v);
+    }
+    for (let i = 0; out.length < cap.data; i++) out.push(i % 2 ? 0x11 : 0xec);  // 填充码字
+    return out;
+  }
+  // 纠错级别 L(01) + 掩码 0，走 BCH(15,5) 再异或 0x5412
+  function formatBits(mask) {
+    const data = (1 << 3) | mask;
+    let rem = data;
+    for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
+    return ((data << 10) | rem) ^ 0x5412;
+  }
+
+  function build(text) {
+    const bytes = toBytes(text);
+    const ver = chooseVersion(bytes.length);
+    if (!ver) return null;                                  // 超长就不画，页面仍显示文字地址
+    const cap = CAP[ver - 1];
+    const all = encode(bytes, ver).concat(Array.from(eccBytes(encode(bytes, ver), cap.ecc)));
+    const size = ver * 4 + 17;
+    const mod = new Uint8Array(size * size);
+    const fn = new Uint8Array(size * size);                 // 1 = 功能图案，数据填充要跳过
+    const set = (r, c, dark) => {
+      if (r < 0 || c < 0 || r >= size || c >= size) return;
+      mod[r * size + c] = dark ? 1 : 0;
+      fn[r * size + c] = 1;
+    };
+    // 三个定位图案 + 分隔符
+    for (const [or_, oc] of [[0, 0], [0, size - 7], [size - 7, 0]]) {
+      for (let r = -1; r <= 7; r++) for (let c = -1; c <= 7; c++) {
+        const ring = (r >= 0 && r <= 6 && (c === 0 || c === 6)) || (c >= 0 && c <= 6 && (r === 0 || r === 6));
+        const core = r >= 2 && r <= 4 && c >= 2 && c <= 4;
+        set(or_ + r, oc + c, (ring || core) ? 1 : 0);
+      }
+    }
+    // 定时图案
+    for (let t = 8; t < size - 8; t++) { set(6, t, t % 2 === 0 ? 1 : 0); set(t, 6, t % 2 === 0 ? 1 : 0); }
+    // 对齐图案（跳过与定位图案重叠的三处）
+    const al = cap.align;
+    for (const ar of al) for (const ac of al) {
+      if ((ar <= 8 && ac <= 8) || (ar <= 8 && ac >= size - 9) || (ar >= size - 9 && ac <= 8)) continue;
+      for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) {
+        set(ar + dr, ac + dc, Math.max(Math.abs(dr), Math.abs(dc)) !== 1 ? 1 : 0);
+      }
+    }
+    set(size - 8, 8, 1);                                    // 固定暗模块
+    // 格式信息占位（先占住位置，避免数据写进来）
+    // 注意：格式信息是"沿定位图案外缘"铺开的，第一副本在列 8 的上段 + 行 8 的左段，
+    // 写成 [行, 列]，顺序对应 bit0→bit14。
+    const fmtPos = [];
+    for (let i = 0; i <= 5; i++) fmtPos.push([i, 8]);              // bit0..5：行 0..5，列 8
+    fmtPos.push([7, 8], [8, 8], [8, 7]);                           // bit6, bit7, bit8
+    for (let i = 9; i <= 14; i++) fmtPos.push([8, 14 - i]);        // bit9..14：行 8，列 5..0
+    for (let i = 0; i <= 7; i++) fmtPos.push([8, size - 1 - i]);   // 第二副本 bit0..7：行 8，右侧往左
+    for (let i = 8; i <= 14; i++) fmtPos.push([size - 15 + i, 8]); // 第二副本 bit8..14：列 8，下方往上
+    for (const p of fmtPos) set(p[0], p[1], 0);
+    // 数据按两列一组蛇形填充，掩码 0：(行+列) 为偶数则翻转
+    let idx = 0;
+    const total = all.length * 8;
+    const rest = [];                                        // 余位（凑不满一个码字的位置）
+    for (let right = size - 1; right >= 1; right -= 2) {
+      if (right === 6) right = 5;                           // 跳过垂直定时列
+      for (let vert = 0; vert < size; vert++) {
+        for (let j = 0; j < 2; j++) {
+          const col = right - j;
+          const row = ((right + 1) & 2) === 0 ? size - 1 - vert : vert;
+          if (fn[row * size + col]) continue;
+          if (idx < total) {
+            const bit = (all[idx >> 3] >> (7 - (idx & 7))) & 1;
+            mod[row * size + col] = bit ^ (((row + col) % 2 === 0) ? 1 : 0);
+            idx++;
+          } else {
+            // 余位：规范要求保持亮、且不参与掩码（python-qrcode 会给余位也套掩码，
+            // 那不影响解码，但逐个模块比对时要排除）
+            rest.push([row, col]);
+          }
+        }
+      }
+    }
+    // 写回格式信息（两处副本各 15 位，低位在前）
+    const fbits = formatBits(0);
+    for (let m = 0; m < fmtPos.length; m++) {
+      const p = fmtPos[m];
+      mod[p[0] * size + p[1]] = (fbits >> (m % 15)) & 1;
+    }
+    return { size, version: ver, modules: mod, codewords: all, remainder: rest };
+  }
+
+  function draw(canvas, text, px) {
+    const q = build(text);
+    if (!q || !canvas) return false;
+    const margin = 4, total = q.size + margin * 2;
+    const scale = Math.max(2, Math.floor((px || 148) / total));
+    canvas.width = canvas.height = total * scale;
+    canvas.style.width = canvas.style.height = (total * scale) + 'px';
+    const g = canvas.getContext('2d');
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, 0, canvas.width, canvas.height);
+    g.fillStyle = '#111827';
+    for (let r = 0; r < q.size; r++) for (let c = 0; c < q.size; c++) {
+      if (q.modules[r * q.size + c]) g.fillRect((c + margin) * scale, (r + margin) * scale, scale, scale);
+    }
+    return true;
+  }
+
+  return { build, draw };
+})();
+/* QR-END */
+
+function toast(msg, ms = 2400) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.add('hidden'), ms);
+}
+async function api(path, options = {}) {
+  const opt = { credentials: 'same-origin', ...options };
+  if (opt.json !== undefined) {
+    opt.body = JSON.stringify(opt.json);
+    opt.headers = { 'Content-Type': 'application/json', ...(opt.headers || {}) };
+    delete opt.json;
+  }
+  const res = await fetch(path, opt);
+  let data;
+  try { data = await res.json(); } catch (e) { data = { ok: false, error: '服务器响应格式错误' }; }
+  if (res.status === 401 && state.user) showLogin();
+  if (!res.ok || data.ok === false) throw new Error(data.error || ('请求失败 ' + res.status));
+  return data;
+}
+
+/* ---------------- 登录与主界面 ---------------- */
+function showLogin() {
+  state.user = null;
+  hideWelcome();
+  $('appView').classList.add('hidden');
+  $('loginView').classList.remove('hidden');
+  $('loginErr').textContent = '';
+}
+function hideWelcome() {
+  const w = $('welcomeCard');
+  if (w) w.classList.add('hidden');
+}
+function enterApp(user, title, net) {
+  state.user = user;
+  state.net = net || {};
+  state.title = title || state.title;
+  $('loginView').classList.add('hidden');
+  $('appView').classList.remove('hidden');
+  $('siteTitle').textContent = state.title;
+  const localAdmin = !!state.net.local_admin;
+  $('userChip').textContent = user.username + (user.is_admin ? ' · 管理员' : '') +
+    (localAdmin ? ' · 本机免密' : '');
+  // 本机免密时"退出登录"没有意义（刷新就又是管理员），直接藏起来
+  $('btnLogout').classList.toggle('hidden', localAdmin);
+  const lanIp = ((net && net.lan_ips) || [])[0];
+  const port = (net && net.port) || location.port;
+  state.copyUrl = lanIp ? 'http://' + lanIp + ':' + port : location.origin;
+  $('sideUrl').textContent = (lanIp || location.hostname) + ':' + port;
+  document.querySelectorAll('.admin-only').forEach(el => el.classList.toggle('hidden', !user.is_admin));
+  applyPerms();
+  switchTab('files');
+  loadFiles('');
+  if (user.is_admin) { loadUsers(); loadLogs(); loadConfig(); }
+  if (state.net.first_run) renderWelcome(state.net); else hideWelcome();
+  // 支持 ?tab=settings 之类的直达链接（支持同事时可以直接发"设置页"给对方看）
+  const want = new URLSearchParams(location.search).get('tab');
+  if (want && ['users', 'logs', 'settings'].indexOf(want) >= 0 && user.is_admin) switchTab(want);
+  maybeHandleShareIntent();
+}
+
+/* ---------------- 首启引导 ---------------- */
+function renderWelcome(net) {
+  const ip = ((net && net.lan_ips) || [])[0];
+  const port = (net && net.port) || location.port;
+  const url = ip ? 'http://' + ip + ':' + port + '/' : location.origin + '/';
+  $('welcomeUrl').textContent = url;
+  $('welcomePw').textContent = net.initial_password || '（已自定义）';
+  $('welcomeCard').classList.remove('hidden');
+  QRMini.draw($('welcomeQr'), url, 112);
+  renderFw({ present: !!(net.firewall && net.firewall.ok), state: net.firewall });
+  if (net.firewall && net.firewall.ok) {
+    $('welcomeFwHint').textContent = '防火墙已放行，手机和同事可以直接连了。';
+  }
+}
+$('btnCopyWelcome').addEventListener('click', async () => {
+  const url = $('welcomeUrl').textContent;
+  try { await navigator.clipboard.writeText(url); toast('已复制：' + url); }
+  catch (e) { toast('复制失败，请手动选中地址复制'); }
+});
+$('btnWelcomeFw').addEventListener('click', () => $('btnFwApply').click());
+$('btnWelcomeScript').addEventListener('click', () => {
+  switchTab('settings');
+  const box = $('clientScripts');
+  if (box) box.scrollIntoView({ block: 'center' });
+});
+$('btnWelcomeDone').addEventListener('click', async () => {
+  hideWelcome();
+  try { await api('/api/welcome/dismiss', { method: 'POST', json: {} }); } catch (e) { /* 忽略 */ }
+});
+function applyPerms() {
+  const p = state.user;
+  const canUpload = p.is_admin || p.perm_upload;
+  $('btnUpload').classList.toggle('hidden', !canUpload);
+  $('btnUploadDir').classList.toggle('hidden', !canUpload);
+  $('btnMkdir').classList.toggle('hidden', !canUpload);
+  $('btnDownload').classList.toggle('hidden', !(p.is_admin || p.perm_read));
+  $('btnDelete').classList.toggle('hidden', !(p.is_admin || p.perm_delete));
+  $('dropzone').classList.toggle('hidden', !canUpload);
+}
+function switchTab(tab) {
+  state.tab = tab;
+  if (tab !== 'files') hideWelcome();
+  document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  ['files', 'users', 'logs', 'settings'].forEach(t =>
+    $('tab-' + t).classList.toggle('hidden', t !== tab));
+}
+document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+
+/* ---------------- 文件共享 ---------------- */
+async function loadFiles(path) {
+  try {
+    const d = await api('/api/list?p=' + encodeURIComponent(path));
+    state.path = path;
+    state.items = d.items;
+    state.selected.clear();
+    renderFiles();
+    renderCrumb();
+  } catch (e) { toast(e.message); }
+}
+function renderCrumb() {
+  const parts = state.path.split('/').filter(Boolean);
+  let html = '<a data-path="">全部文件</a>';
+  let acc = '';
+  parts.forEach(p => {
+    acc += (acc ? '/' : '') + p;
+    html += '<span>›</span><a data-path="' + esc(acc) + '">' + esc(p) + '</a>';
+  });
+  $('crumb').innerHTML = html;
+  $('crumb').querySelectorAll('a').forEach(a =>
+    a.addEventListener('click', () => loadFiles(a.dataset.path)));
+}
+function can(perm) { return state.user.is_admin || state.user['perm_' + perm]; }
+function renderFiles() {
+  const rows = state.items.map(it => {
+    const ico = it.is_dir ? '📁' : (/\.(zip|rar|7z|tar|gz)$/i.test(it.name) ? '🗜' :
+      /\.(png|jpg|jpeg|gif|webp|bmp)$/i.test(it.name) ? '🖼' :
+      /\.(doc|docx|pdf|txt|md|xls|xlsx|ppt|pptx)$/i.test(it.name) ? '📄' : '📎');
+    const ops = [];
+    if (!it.is_dir) ops.push('<button class="row-btn" data-op="download" data-name="' + esc(it.name) + '">下载</button>');
+    if (can('rename')) ops.push('<button class="row-btn" data-op="rename" data-name="' + esc(it.name) + '">重命名</button>');
+    if (can('delete')) ops.push('<button class="row-btn del" data-op="delete" data-name="' + esc(it.name) + '">删除</button>');
+    return '<tr><td><input type="checkbox" class="row-check" data-name="' + esc(it.name) + '"></td>' +
+      '<td><div class="file-name" data-open="' + esc(it.name) + '" data-dir="' + it.is_dir + '">' +
+      '<span class="file-ico">' + ico + '</span><span>' + esc(it.name) + '</span></div></td>' +
+      '<td class="col-size">' + esc(it.size_text) + '</td><td class="col-time">' + esc(it.mtime) + '</td>' +
+      '<td class="col-ops">' + ops.join('') + '</td></tr>';
+  }).join('');
+  $('fileBody').innerHTML = rows;
+  $('fileEmpty').classList.toggle('hidden', state.items.length > 0);
+  $('checkAll').checked = false;
+  updateSelectedHint();
+}
+function updateSelectedHint() { $('selectedHint').textContent = '已选 ' + state.selected.size + ' 项'; }
+$('fileBody').addEventListener('change', e => {
+  if (!e.target.classList.contains('row-check')) return;
+  if (e.target.checked) state.selected.add(e.target.dataset.name);
+  else state.selected.delete(e.target.dataset.name);
+  updateSelectedHint();
+});
+$('checkAll').addEventListener('change', e => {
+  document.querySelectorAll('.row-check').forEach(c => { c.checked = e.target.checked; });
+  state.selected = new Set(e.target.checked ? state.items.map(i => i.name) : []);
+  updateSelectedHint();
+});
+$('fileBody').addEventListener('click', e => {
+  const btn = e.target.closest('[data-op]');
+  const opener = e.target.closest('[data-open]');
+  if (btn) {
+    const name = btn.dataset.name;
+    if (btn.dataset.op === 'download') doDownload([name]);
+    if (btn.dataset.op === 'rename') doRename(name);
+    if (btn.dataset.op === 'delete') doDelete([name]);
+  } else if (opener) {
+    const name = opener.dataset.open;
+    if (opener.dataset.dir === 'true') loadFiles(state.path ? state.path + '/' + name : name);
+    else doDownload([name]);
+  }
+});
+function doDownload(names) {
+  if (!names.length) return toast('请先选择文件');
+  window.location.href = '/api/download?p=' + encodeURIComponent(state.path) +
+    '&items=' + encodeURIComponent(JSON.stringify(names));
+}
+$('btnDownload').addEventListener('click', () => doDownload([...state.selected]));
+$('btnUp').addEventListener('click', () => {
+  const parts = state.path.split('/').filter(Boolean);
+  loadFiles(parts.slice(0, -1).join('/'));
+});
+$('btnRefresh').addEventListener('click', () => loadFiles(state.path));
+
+$('btnUpload').addEventListener('click', () => $('fileInput').click());
+$('btnUploadDir').addEventListener('click', () => $('dirInput').click());
+$('fileInput').addEventListener('change', e => uploadFiles([...e.target.files]));
+$('dirInput').addEventListener('change', e => uploadFiles([...e.target.files]));
+const dz = $('dropzone');
+['dragenter', 'dragover'].forEach(t => dz.addEventListener(t, e => { e.preventDefault(); dz.classList.add('drag'); }));
+['dragleave', 'drop'].forEach(t => dz.addEventListener(t, e => { e.preventDefault(); dz.classList.remove('drag'); }));
+dz.addEventListener('drop', e => uploadFiles([...e.dataTransfer.files]));
+
+/* 文件夹上传：用浏览器给的 webkitRelativePath 保留目录结构 */
+function relName(f) {
+  return (f.webkitRelativePath || f.name || '').replace(/\\/g, '/');
+}
+
+/* 同名冲突三选一（FR-17），本次上传统一按同一策略 */
+function askConflict(conflicts) {
+  return new Promise(resolve => {
+    const list = conflicts.slice(0, 6).map(n => '<span class="tag">' + esc(n) + '</span>').join('');
+    const more = conflicts.length > 6 ? '<span class="tag">…共 ' + conflicts.length + ' 个</span>' : '';
+    $('modalTitle').textContent = '发现同名文件';
+    $('modalBody').innerHTML =
+      '<p>当前目录已有以下同名文件：</p><div>' + list + more + '</div>' +
+      '<div style="margin-top:12px">' +
+      '<label class="check-line"><input type="radio" name="cfl" value="rename" checked> 保留两者（新文件自动改名 <code>名称_1.docx</code>）</label>' +
+      '<label class="check-line"><input type="radio" name="cfl" value="overwrite"> 覆盖原文件（原文件被替换）</label>' +
+      '<label class="check-line"><input type="radio" name="cfl" value="skip"> 跳过（不上传，保留原文件）</label>' +
+      '</div>' +
+      '<p class="sub">本次所有同名文件都按此方式处理。</p>';
+    $('modalErr').textContent = '';
+    $('modalCancel').classList.remove('hidden');
+    $('modal').classList.remove('hidden');
+    const done = v => { $('modal').classList.add('hidden'); resolve(v); };
+    $('modalCancel').onclick = () => done(null);
+    $('modal').onclick = e => { if (e.target === $('modal')) done(null); };
+    $('modalOk').onclick = () => {
+      const sel = document.querySelector('input[name="cfl"]:checked');
+      done(sel ? sel.value : 'rename');
+    };
+  });
+}
+
+/* ---------------- 上传 ---------------- */
+const CHUNK_THRESHOLD = 4 * 1024 * 1024;   // ≥4MB 走分块断点续传
+
+async function headFingerprint(file) {
+  // 局域网多为 http，crypto.subtle 不可用，回退用"大小+修改时间"作指纹
+  try {
+    if (window.crypto && crypto.subtle && crypto.subtle.digest) {
+      const buf = await file.slice(0, Math.min(262144, file.size)).arrayBuffer();
+      const hash = await crypto.subtle.digest('SHA-256', buf);
+      return [...new Uint8Array(hash)].slice(0, 16).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+  } catch (e) { /* 忽略，走回退 */ }
+  return file.size + '-' + (file.lastModified || 0);
+}
+
+function setProgress(pct, label) {
+  $('progressWrap').classList.remove('hidden');
+  $('progressBar').style.width = Math.max(0, Math.min(100, pct)) + '%';
+  if ($('progressLabel')) $('progressLabel').textContent = label || '';
+}
+
+async function sendChunk(uid, index, blob) {
+  let lastErr;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const res = await fetch('/api/upload/chunk?uid=' + uid + '&i=' + index, {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/octet-stream' }, body: blob
+      });
+      let d;
+      try { d = await res.json(); } catch (e) { d = { ok: false, error: '服务器响应异常' }; }
+      if (!res.ok || d.ok === false) throw new Error(d.error || ('分块上传失败 ' + res.status));
+      return d;
+    } catch (e) {
+      lastErr = e;
+      await new Promise(r => setTimeout(r, 500 * (attempt + 1)));
+    }
+  }
+  throw lastErr;
+}
+
+async function chunkedUpload(file, name, policy, tag) {
+  const init = await api('/api/upload/init', {
+    method: 'POST',
+    json: { p: state.path, name, size: file.size, mtime: Math.round(file.lastModified || 0),
+            fingerprint: await headFingerprint(file) }
+  });
+  const total = init.total, size = init.chunk_size;
+  const done = new Set(init.received || []);
+  const resumed = done.size;
+  for (let i = 0; i < total; i++) {
+    const pct = Math.round(i / total * 100);
+    setProgress(pct, tag + ' · ' + (i + 1) + '/' + total + ' 块' + (resumed ? '（续传，已跳过 ' + resumed + ' 块）' : ''));
+    if (done.has(i)) continue;
+    const start = i * size;
+    await sendChunk(init.upload_id, i, file.slice(start, Math.min(file.size, start + size)));
+  }
+  setProgress(100, tag + ' · 正在合并…');
+  return api('/api/upload/finish', { method: 'POST', json: { uid: init.upload_id, conflict: policy } });
+}
+
+function multipartUpload(files, policy, tag) {
+  return new Promise((resolve, reject) => {
+    const fd = new FormData();
+    files.forEach(f => fd.append('files', f, relName(f)));
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/upload?p=' + encodeURIComponent(state.path) + '&conflict=' + encodeURIComponent(policy));
+    xhr.upload.onprogress = e => {
+      if (e.lengthComputable) setProgress(e.loaded / e.total * 100, tag + ' · ' + Math.round(e.loaded / e.total * 100) + '%');
+    };
+    xhr.onload = () => {
+      try {
+        const d = JSON.parse(xhr.responseText);
+        if (!d.ok) throw new Error(d.error);
+        resolve(d);
+      } catch (e) { reject(e); }
+    };
+    xhr.onerror = () => reject(new Error('网络中断'));
+    xhr.send(fd);
+  });
+}
+
+async function uploadFiles(files, policy) {
+  if (!files.length) return;
+  if (!policy) {
+    let conflicts = [];
+    try {
+      const names = files.map(relName);
+      const chk = await api('/api/upload/check', { method: 'POST', json: { p: state.path, names } });
+      conflicts = chk.conflicts || [];
+    } catch (e) { return toast(e.message); }
+    if (conflicts.length) {
+      policy = await askConflict(conflicts);
+      if (!policy) return;            // 用户取消
+    } else {
+      policy = 'rename';
+    }
+  }
+  const small = files.filter(f => f.size < CHUNK_THRESHOLD);
+  const big = files.filter(f => f.size >= CHUNK_THRESHOLD);
+  const saved = [], skipped = [];
+  try {
+    if (small.length) {
+      const d = await multipartUpload(small, policy, '上传 ' + small.length + ' 个小文件');
+      saved.push(...(d.saved || [])); skipped.push(...(d.skipped || []));
+    }
+    let n = 0;
+    for (const f of big) {
+      n++;
+      const d = await chunkedUpload(f, relName(f), policy, '大文件 ' + n + '/' + big.length + '：' + relName(f));
+      saved.push(...(d.saved || [])); skipped.push(...(d.skipped || []));
+    }
+    setProgress(100, '完成');
+    setTimeout(() => $('progressWrap').classList.add('hidden'), 700);
+  } catch (e) {
+    $('progressWrap').classList.add('hidden');
+    $('fileInput').value = '';
+    $('dirInput').value = '';
+    toast('上传中断：' + e.message + (big.length ? '（重选同一文件可从断点续传）' : ''));
+    loadFiles(state.path);
+    return;
+  }
+  $('fileInput').value = '';
+  $('dirInput').value = '';
+  toast(skipped.length ? ('已上传 ' + saved.length + ' 项，跳过 ' + skipped.length + ' 项')
+                       : ('上传成功：' + (saved.join('、') || '0 项')));
+  loadFiles(state.path);
+}
+
+/* ---------------- 弹窗 ---------------- */
+function showModal(title, bodyHtml, onOk, hideCancel = false) {
+  $('modalTitle').textContent = title;
+  $('modalBody').innerHTML = bodyHtml;
+  $('modalErr').textContent = '';
+  $('modalCancel').classList.toggle('hidden', hideCancel);
+  $('modal').classList.remove('hidden');
+  const close = () => $('modal').classList.add('hidden');
+  $('modalCancel').onclick = close;
+  $('modal').onclick = e => { if (e.target === $('modal')) close(); };
+  $('modalOk').onclick = async () => {
+    try { await onOk(); close(); }
+    catch (e) { $('modalErr').textContent = e.message; }
+  };
+}
+$('btnMkdir').addEventListener('click', () => showModal('新建文件夹',
+  '<label>文件夹名称</label><input class="input" id="mName" autofocus>', async () => {
+    const name = $('mName').value.trim();
+    if (!name) throw new Error('请输入名称');
+    await api('/api/mkdir', { method: 'POST', json: { p: state.path, name } });
+    toast('已创建文件夹'); loadFiles(state.path);
+  }));
+function doRename(oldName) {
+  showModal('重命名', '<label>原名称</label><input class="input" value="' + esc(oldName) + '" disabled>' +
+    '<label>新名称</label><input class="input" id="rName" value="' + esc(oldName) + '">', async () => {
+    const to = $('rName').value.trim();
+    if (!to) throw new Error('请输入新名称');
+    await api('/api/rename', { method: 'POST', json: { p: state.path, from: oldName, to } });
+    toast('重命名成功'); loadFiles(state.path);
+  });
+}
+async function doDelete(names) {
+  if (!names.length) return toast('请先选择要删除的项目');
+  let detail = [];
+  try {
+    const d = await api('/api/delete', { method: 'POST', json: { p: state.path, items: names, dry_run: true } });
+    detail = d.items || [];
+  } catch (e) { return toast(e.message); }
+  const totalFiles = detail.reduce((s, x) => s + (x.files || 0), 0);
+  const rows = detail.map(x => {
+    if (x.missing) return '<li>「' + esc(x.name) + '」<span class="sub">（已不存在）</span></li>';
+    if (x.is_dir) return '<li>文件夹「' + esc(x.name) + '」<span class="sub">含 ' + x.files + ' 个文件、' + x.dirs + ' 个子文件夹</span></li>';
+    return '<li>文件「' + esc(x.name) + '」</li>';
+  }).join('');
+  showModal('确认删除',
+    '<p>将删除 <b>' + detail.length + '</b> 个项目，共 <b>' + totalFiles + '</b> 个文件。此操作不可恢复。</p>' +
+    '<ul style="margin:8px 0 0 18px;padding:0;line-height:1.9">' + rows + '</ul>', async () => {
+      const d = await api('/api/delete', { method: 'POST', json: { p: state.path, items: names } });
+      loadFiles(state.path);
+      if (d.failed && d.failed.length) {
+        const html = '<p>以下 ' + d.failed.length + ' 项未能删除：</p><div>' +
+          d.failed.map(f => '<span class="tag">' + esc(f.name) + '：' + esc(f.reason) + '</span>').join('') +
+          '</div><p class="sub">其余 ' + d.deleted.length + ' 项已删除。</p>';
+        setTimeout(() => showModal('部分项目删除失败', html, async () => {}, true), 80);
+      } else {
+        toast('已删除 ' + d.deleted.length + ' 个项目');
+      }
+    });
+}
+$('btnDelete').addEventListener('click', () => doDelete([...state.selected]));
+
+/* ---------------- 用户管理 ---------------- */
+async function loadUsers() {
+  try {
+    const d = await api('/api/users');
+    state.users = d.items;
+    renderUsers();
+  } catch (e) { toast(e.message); }
+}
+function renderUsers() {
+  $('userBody').innerHTML = state.users.map(u => {
+    const tags = [
+      u.perm_read ? '读取' : null, u.perm_upload ? '上传' : null,
+      u.perm_rename ? '重命名' : null, u.perm_delete ? '删除' : null
+    ].filter(Boolean).map(t => '<span class="tag on">' + t + '</span>').join('');
+    return '<tr><td><b>' + esc(u.username) + '</b></td><td>' + (tags || '<span class="tag">无权限</span>') + '</td>' +
+      '<td>' + (u.is_admin ? '<span class="tag on">管理员</span>' : '普通用户') + '</td>' +
+      '<td>' + (u.disabled ? '<span class="tag">已停用</span>' : '<span class="tag on">正常</span>') + '</td>' +
+      '<td class="col-ops"><button class="row-btn" data-edit="' + u.id + '">编辑</button>' +
+      '<button class="row-btn del" data-del="' + u.id + '">删除</button></td></tr>';
+  }).join('');
+  renderScriptPicker();     // 账号变了，接入脚本的"发给谁"下拉跟着变
+}
+
+/* ---------------- 接入脚本：选账号 → 下载 ---------------- */
+function renderScriptPicker() {
+  const sel = $('scriptUser');
+  if (!sel) return;
+  const list = (state.users || []).filter(u => !u.is_admin && !u.disabled);
+  const prev = sel.value;
+  sel.innerHTML = list.map(u =>
+    '<option value="' + u.id + '">' + esc(u.username) + '</option>').join('') +
+    '<option value="temp">临时访客（24 小时后自动删除）</option>';
+  if (prev && (prev === 'temp' || list.some(u => String(u.id) === prev))) sel.value = prev;
+  else sel.value = list.length ? String(list[0].id) : 'temp';
+  renderScriptLinks();
+}
+
+function renderScriptLinks() {
+  const sel = $('scriptUser');
+  if (!sel) return;
+  const uid = sel.value;
+  const q = uid && uid !== 'temp' ? '&uid=' + encodeURIComponent(uid) : '';
+  const ips = state.lanIps || [];
+  $('clientScripts').innerHTML = ips.length ? ips.map(ip =>
+    '<a href="/api/client-setup/windows?ip=' + encodeURIComponent(ip) + q + '" download>' +
+    '<b>Windows 一键接入</b><small>' + esc(ip) + ' · Win10/11 通用</small></a>' +
+    '<a href="/api/client-setup/linux?ip=' + encodeURIComponent(ip) + q + '" download>' +
+    '<b>统信UOS / 银河麒麟</b><small>' + esc(ip) + ' · Linux 桌面通用</small></a>'
+  ).join('') : '<p class="sub">（未检测到局域网地址，请检查网络）</p>';
+  const hint = $('scriptHint');
+  if (!hint) return;
+  if (uid === 'temp') {
+    hint.innerHTML = '临时访客：<b>24 小时后自动删除</b>，只能在共享里读取和上传，不占用户列表。' +
+      '适合"就传几个文件"的临时场合；长期同事请用上面的人名。';
+  } else {
+    const u = (state.users || []).find(x => String(x.id) === uid);
+    hint.innerHTML = '会用账号「<b>' + esc(u ? u.username : '') + '</b>」：脚本里内置一个<b>新生成的接入密码</b>' +
+      '（该账号旧密码随之失效，已经登录的浏览器不受影响），权限按这个账号的设置走。适合长期同事。';
+  }
+}
+$('scriptUser').addEventListener('change', renderScriptLinks);
+$('userBody').addEventListener('click', e => {
+  const edit = e.target.closest('[data-edit]');
+  const del = e.target.closest('[data-del]');
+  if (edit) openUserModal(state.users.find(u => u.id === +edit.dataset.edit));
+  if (del) {
+    const u = state.users.find(x => x.id === +del.dataset.del);
+    showModal('删除用户', '<p>确定删除用户「' + esc(u.username) + '」吗？</p>', async () => {
+      await api('/api/users', { method: 'POST', json: { action: 'delete', id: u.id } });
+      toast('已删除'); loadUsers();
+    });
+  }
+});
+function permBox(id, label, checked) {
+  return '<label class="check-line"><input type="checkbox" id="' + id + '"' + (checked ? ' checked' : '') + '> ' + label + '</label>';
+}
+function openUserModal(u) {
+  const isNew = !u;
+  const body = '<label>用户名</label><input class="input" id="uName" value="' + esc(u ? u.username : '') + '"' + (isNew ? '' : ' disabled') + '>' +
+    '<label>' + (isNew ? '密码（至少 6 位）' : '新密码（留空不改）') + '</label><input class="input" id="uPass" type="password">' +
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:2px 12px;margin-top:10px">' +
+    permBox('uRead', '读取', !isNew && u.perm_read) + permBox('uUpload', '上传', !isNew && u.perm_upload) +
+    permBox('uRename', '重命名', !isNew && u.perm_rename) + permBox('uDelete', '删除', !isNew && u.perm_delete) +
+    permBox('uAdmin', '管理员', !isNew && u.is_admin) + permBox('uDisabled', '停用账号', !isNew && u.disabled) + '</div>';
+  showModal(isNew ? '新建用户' : '编辑用户 · ' + u.username, body, async () => {
+    const payload = {
+      action: isNew ? 'create' : 'update', id: isNew ? 0 : u.id,
+      username: $('uName').value.trim(), password: $('uPass').value,
+      perm_read: $('uRead').checked, perm_upload: $('uUpload').checked,
+      perm_rename: $('uRename').checked, perm_delete: $('uDelete').checked,
+      is_admin: $('uAdmin').checked, disabled: $('uDisabled').checked
+    };
+    await api('/api/users', { method: 'POST', json: payload });
+    toast(isNew ? '用户已创建' : '用户已更新'); loadUsers();
+  });
+}
+$('btnAddUser').addEventListener('click', () => openUserModal(null));
+
+/* ---------------- 访问日志 ---------------- */
+async function loadLogs() {
+  try {
+    const d = await api('/api/logs?limit=' + state.logLimit + '&offset=' + state.logOffset +
+      '&q=' + encodeURIComponent($('logSearch').value.trim()));
+    state.logTotal = d.total;
+    $('logBody').innerHTML = d.items.map(r =>
+      '<tr><td class="col-time">' + esc(r.ts) + '</td><td>' + esc(r.username) + '</td><td>' + esc(r.ip) + '</td>' +
+      '<td>' + esc(r.action) + '</td><td>' + esc(r.path) + (r.detail ? '<br><span class="tag">' + esc(r.detail) + '</span>' : '') + '</td>' +
+      '<td class="' + (r.status < 400 ? 'status-ok' : 'status-bad') + '">' + r.status + '</td></tr>').join('') ||
+      '<tr><td colspan="6" class="empty">暂无日志</td></tr>';
+    $('logTotal').textContent = '共 ' + d.total + ' 条记录';
+    const pages = Math.max(1, Math.ceil(d.total / state.logLimit));
+    const cur = Math.floor(state.logOffset / state.logLimit) + 1;
+    $('logPage').textContent = cur + ' / ' + pages;
+    $('logPrev').disabled = state.logOffset <= 0;
+    $('logNext').disabled = state.logOffset + state.logLimit >= d.total;
+  } catch (e) { toast(e.message); }
+}
+$('btnLogRefresh').addEventListener('click', () => loadLogs());
+$('logSearch').addEventListener('keydown', e => { if (e.key === 'Enter') { state.logOffset = 0; loadLogs(); } });
+$('logPrev').addEventListener('click', () => { state.logOffset = Math.max(0, state.logOffset - state.logLimit); loadLogs(); });
+$('logNext').addEventListener('click', () => { state.logOffset += state.logLimit; loadLogs(); });
+$('btnLogClear').addEventListener('click', () => showModal('清空日志', '<p>确定清空全部访问日志吗？</p>', async () => {
+  await api('/api/logs/clear', { method: 'POST' });
+  state.logOffset = 0; toast('日志已清空'); loadLogs();
+}));
+
+/* ---------------- 设置 ---------------- */
+async function loadConfig() {
+  try {
+    const d = await api('/api/config');
+    state.config = d.config;
+    $('cfgTitle').value = d.config.title || '';
+    $('cfgPort').value = d.config.port || d.port || 8765;
+    $('cfgShareDir').value = d.config.share_dir || '';
+    $('cfgShareHint').textContent = '当前生效：' + (d.config.share_dir || '');
+    $('cfgZip').checked = !!d.config.auto_extract_zip;
+    $('cfgLocalLogin').checked = d.config.local_login !== false;
+    $('cfgRetention').value = d.config.log_retention;
+    renderShareHistory(d.config.share_history || []);
+    const lanList = (d.lan_ips || []).map(ip => 'http://' + ip + ':' + d.port);
+    $('localUrls').innerHTML = '<code>' + esc(location.origin) + '</code>';
+    $('lanUrls').innerHTML = lanList.length
+      ? lanList.map(u => '<code>' + esc(u) + '</code>').join('')
+      : '<code>（未检测到局域网地址，请检查网络）</code>';
+    $('lanUnc').innerHTML = lanList.length
+      ? lanList.map(u => '<code>' + esc(u) + '</code>').join('')
+      : '<code>（未检测到局域网地址）</code>';
+    state.lanIps = d.lan_ips || [];
+    state.port = d.port || location.port;
+    renderScriptPicker();
+    drawSettingsQr();
+  } catch (e) { toast(e.message); }
+  loadAutostart();
+  loadContextMenu();
+  loadFirewall();
+  renderPw();
+}
+
+/* 设置页常驻二维码：换网络后地址变了，这里跟着重画 */
+function drawSettingsQr() {
+  const ip = (state.lanIps || [])[0];
+  const url = ip ? 'http://' + ip + ':' + state.port + '/' : location.origin + '/';
+  QRMini.draw($('settingsQr'), url, 132);
+}
+
+/* ---------------- 防火墙 ---------------- */
+function renderFw(d) {
+  const on = !!(d && (d.present !== undefined ? d.present : (d.state && d.state.ok)));
+  const fuzzy = d && d.exact === false;
+  const st = $('fwState'), hint = $('fwHint');
+  if (!st) return;
+  st.textContent = on
+    ? (fuzzy ? '已放行 · 本次无法复核规则' : '已放行 · 手机和同事可以连')
+    : '尚未放行 · 手机和同事连不上';
+  st.className = 'auto-state' + (on ? ' on' : '');
+  hint.textContent = on
+    ? '规则名「轻享 LanShare」，按程序放行；删程序前可以点「移除规则」清掉，不留系统痕迹。'
+    : '点「放行」会弹一次 Windows 管理员授权（只需这一次）。取消了也不影响本机使用，可随时再点。';
+}
+async function loadFirewall() {
+  try {
+    const d = await api('/api/firewall');
+    state.fw = d;
+    renderFw(d);
+  } catch (e) {
+    $('fwState').textContent = '状态检测失败';
+  }
+}
+$('btnFwApply').addEventListener('click', async () => {
+  const btn = $('btnFwApply'), label = btn.textContent;
+  btn.disabled = true; btn.textContent = '等待授权…';
+  $('welcomeFwHint').textContent = '请在电脑上弹出的管理员授权窗口点「是」。';
+  try {
+    const d = await api('/api/firewall', { method: 'POST', json: { action: 'apply' } });
+    renderFw(d);
+    $('welcomeFwHint').textContent = d.applied
+      ? '防火墙已放行，手机和同事可以直接连了。'
+      : '没有生效：可能取消了管理员授权，或安全软件拦截了。可再点一次。';
+    toast(d.applied ? '已放行：现在手机和同事能连了' : '未生效，可再试一次');
+  } catch (e) { toast(e.message); }
+  finally { btn.disabled = false; btn.textContent = label; }
+});
+$('btnFwRemove').addEventListener('click', () => showModal('移除防火墙规则',
+  '<p>移除后手机和同事将无法访问，本机仍可正常使用。</p>' +
+  '<p class="sub">这是本产品在系统里留下的唯一痕迹；如果不打算删程序，可以保留。</p>', async () => {
+    const d = await api('/api/firewall', { method: 'POST', json: { action: 'remove' } });
+    renderFw({ present: false });
+    toast(d.removed ? '规则已移除' : '没能移除（可能取消了授权）');
+  }));
+
+/* ---------------- 密码 ---------------- */
+function renderPw() {
+  const pw = (state.net && state.net.initial_password) || '';
+  const st = $('pwState');
+  if (!st) return;
+  st.className = 'auto-state on';
+  st.textContent = pw ? '当前还是初始密码' : '已自定义密码';
+  $('pwHint').innerHTML = pw
+    ? '初始密码：<code>' + esc(pw) + '</code>（也写在 data\\初始密码.txt）。忘了就点右边重置，不需要旧密码。'
+    : '忘了密码就点右边重置——本机操作不需要旧密码。';
+}
+$('btnResetPw').addEventListener('click', () => showModal('重置访问密码',
+  '<p>会生成一个新的 8 位密码，旧密码立刻失效。</p>' +
+  '<p class="sub">本机打开管理页不需要密码；手机和同事用新密码（或直接发新的接入脚本，他们不用知道密码）。</p>',
+  async () => {
+    const d = await api('/api/password/reset', { method: 'POST', json: {} });
+    state.net = Object.assign({}, state.net, { initial_password: d.password });
+    renderPw();
+    setTimeout(() => showModal('新密码',
+      '<p>新的访问密码：</p><code class="path-box">' + esc(d.password) + '</code>' +
+      '<p class="sub">已写入 data\\初始密码.txt。旧的接入脚本里的临时账号不受影响，到期自动失效。</p>',
+      async () => {}, true), 120);
+  }));
+
+/* ---------------- 共享目录：预览 → 确认 → 生效 ---------------- */
+function shareConfirmHtml(d) {
+  const items = [];
+  items.push('<li><b>' + d.accounts + '</b> 个启用中的账号将看到这个目录里的内容</li>');
+  items.push('<li>目标目录现有 <b>' + d.files + '</b> 个文件' +
+    (d.truncated ? '（只统计前 5000 个）' : '') + '</li>');
+  if (!d.exists) items.push('<li>该目录还不存在，确认后会自动创建</li>');
+  items.push('<li>原来的目录将不再共享；同事已映射的盘会直接变成新目录，不用重连</li>');
+  return '<p>共享目录将从</p><code class="path-box">' + esc(d.current) + '</code>' +
+    '<p>换成</p><code class="path-box">' + esc(d.path) + '</code>' +
+    '<ul class="steps">' + items.join('') + '</ul>' +
+    (d.path === d.current ? '<p class="sub">当前已经是这个目录，确认不会产生变化。</p>' : '') +
+    '<p class="sub warn-text">确认前想一下：这个目录里有没有不该给同事看的文件。各账号的读写权限不变。</p>';
+}
+
+async function fetchSharePreview(path) {
+  const d = await api('/api/share-preview?p=' + encodeURIComponent(path));
+  if (d.writable === false) throw new Error('该目录不可写，请换一个位置（可能受系统保护或为只读）');
+  return d;
+}
+
+async function confirmSwitchShare(path, onApply) {
+  try {
+    const d = await fetchSharePreview(path);
+    showModal('把共享目录换成这个？', shareConfirmHtml(d), onApply);
+  } catch (e) { toast(e.message); }
+}
+
+function renderShareHistory(list) {
+  const box = $('shareHistory');
+  const items = (list || []).filter(h => h && h.path);
+  if (!items.length) { box.innerHTML = ''; return; }
+  box.innerHTML = '<p class="sub hist-title">最近共享过（点一下切回）</p>' + items.map(h =>
+    '<button class="hist-item" type="button" data-path="' + esc(h.path) + '">' +
+    '<span class="hist-path">' + esc(h.path) + '</span>' +
+    '<span class="hist-ts">' + esc(h.ts || '') + '</span></button>').join('');
+  box.querySelectorAll('.hist-item').forEach(el =>
+    el.addEventListener('click', () => switchToHistory(el.dataset.path)));
+}
+
+async function switchToHistory(path) {
+  $('cfgShareDir').value = path;
+  await confirmSwitchShare(path, async () => {
+    const d = await api('/api/config', { method: 'POST', json: { share_dir: path } });
+    toast('已切回：' + d.share_dir);
+    await loadConfig();
+    loadFiles('');
+  });
+}
+
+/* 本机投递的共享请求（右键 / 拖文件夹到程序）：由管理员在这里确认 */
+async function maybeHandleShareIntent() {
+  const id = new URLSearchParams(location.search).get('share');
+  if (!id) return;
+  window.history.replaceState(null, '', location.pathname);
+  if (!state.user || !state.user.is_admin) {
+    toast('这个共享请求需要管理员账号确认');
+    return;
+  }
+  try {
+    const d = await api('/api/share-intent?id=' + encodeURIComponent(id));
+    showModal('有人请求共享这个文件夹', shareConfirmHtml(d), async () => {
+      const r = await api('/api/share-intent/apply', { method: 'POST', json: { id } });
+      toast('共享目录已切换：' + r.share_dir);
+      await loadConfig();
+      loadFiles('');
+    });
+  } catch (e) { toast(e.message); }
+}
+
+/* ---------------- 右键菜单（可选） ---------------- */
+async function loadContextMenu() {
+  try {
+    const d = await api('/api/context-menu');
+    if (!d.supported) {
+      $('cmState').textContent = '当前系统不支持（仅 Windows）';
+      $('btnCtxMenu').classList.add('hidden');
+      return;
+    }
+    state.cmInstalled = !!d.installed;
+    renderContextMenu();
+  } catch (e) {
+    $('cmState').textContent = '状态检测失败';
+  }
+}
+
+function renderContextMenu() {
+  const on = !!state.cmInstalled;
+  const st = $('cmState'), btn = $('btnCtxMenu');
+  st.textContent = on ? '已安装 · 右键文件夹即可共享' : '当前未安装';
+  st.className = 'auto-state' + (on ? ' on' : '');
+  btn.className = 'btn' + (on ? '' : ' primary');
+  btn.textContent = on ? '移除右键菜单' : '安装右键菜单';
+  $('cmHint').innerHTML = on
+    ? '只写当前用户注册表（HKCU），不需要管理员权限，移除后不留痕。' +
+      'Windows 11 的右键菜单在「显示更多选项」里，或按 <kbd>Shift</kbd>+<kbd>F10</kbd>。'
+    : '安装后不改系统设置、不装驱动、不写系统目录，随时可一键移除。';
+}
+
+$('btnCtxMenu').addEventListener('click', async () => {
+  const on = !!state.cmInstalled;
+  const btn = $('btnCtxMenu');
+  btn.disabled = true;
+  btn.textContent = on ? '正在移除…' : '正在安装…';
+  try {
+    const d = await api('/api/context-menu', { method: 'POST', json: { enable: !on } });
+    state.cmInstalled = !!d.installed;
+    renderContextMenu();
+    toast(d.installed ? '右键菜单已安装：去资源管理器右键任意文件夹试试' : '右键菜单已移除');
+  } catch (e) {
+    renderContextMenu();
+    toast(e.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$('btnPickDir').addEventListener('click', async () => {
+  const btn = $('btnPickDir');
+  const label = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '选择中…';
+  toast('选择窗口已在电脑上打开；若被浏览器挡住，按 Alt+Tab 或先退出全屏（F11）', 6000);
+  try {
+    const d = await api('/api/pick-dir', { method: 'POST' });
+    if (d.path) { $('cfgShareDir').value = d.path; toast('已选择：' + d.path); }
+    else toast('已取消选择');
+  } catch (e) { toast(e.message, 5000); }
+  finally { btn.disabled = false; btn.textContent = label; }
+});
+
+/* ---------------- 开机自启 ---------------- */
+async function loadAutostart() {
+  try {
+    const d = await api('/api/autostart');
+    if (!d.supported) {
+      $('autoState').textContent = '当前系统不支持（仅 Windows）';
+      $('btnAuto').classList.add('hidden');
+      return;
+    }
+    state.autostart = d;
+    renderAutostart(!!d.enabled);
+  } catch (e) {
+    $('autoState').textContent = '状态检测失败';
+  }
+}
+
+function renderAutostart(on) {
+  const st = $('autoState'), btn = $('btnAuto');
+  st.textContent = on ? '已开启 · 登录 Windows 后自动启动' : '当前未开启';
+  st.className = 'auto-state' + (on ? ' on' : '');
+  btn.className = 'btn' + (on ? '' : ' primary');
+  btn.textContent = on ? '关闭开机自启' : '开启开机自启';
+  $('autoHint').innerHTML = on
+    ? '自启快捷方式存在当前用户「启动」文件夹，不改系统设置；不需要时点右侧按钮关闭。'
+    : '开启后登录 Windows 自动共享，<b>不弹窗口、不弹浏览器</b>。';
+}
+
+$('btnAuto').addEventListener('click', async () => {
+  const on = !!(state.autostart && state.autostart.enabled);
+  const btn = $('btnAuto');
+  const label = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = on ? '正在关闭…' : '正在开启…';
+  try {
+    const d = await api('/api/autostart', { method: 'POST', json: { enable: !on } });
+    state.autostart = d;
+    renderAutostart(!!d.enabled);
+    toast(d.enabled ? '已开启：下次登录 Windows 会自动启动' : '已关闭开机自启');
+  } catch (e) {
+    btn.textContent = label;
+    toast(e.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+async function saveCfg(payload) {
+  const d = await api('/api/config', { method: 'POST', json: payload });
+  state.title = payload.title || state.title;
+  $('siteTitle').textContent = state.title;
+  $('cfgShareHint').textContent = '当前生效：' + (d.share_dir || '');
+  if (d.restart_required) {
+    showModal('端口已修改，需要重启', '<p>新端口将在下次启动时生效。</p>' +
+      '<p class="sub">退出方式：右下角托盘图标 → 右键 →「退出轻享」，再双击程序。</p>',
+      async () => {}, true);
+  } else {
+    toast('设置已保存');
+  }
+  await loadConfig();
+  loadFiles(state.path);
+}
+
+$('btnSaveCfg').addEventListener('click', async () => {
+  const payload = {
+    title: $('cfgTitle').value.trim(), auto_extract_zip: $('cfgZip').checked,
+    local_login: $('cfgLocalLogin').checked,
+    log_retention: +$('cfgRetention').value
+  };
+  const port = +$('cfgPort').value;
+  if (port) payload.port = port;
+  const dir = $('cfgShareDir').value.trim();
+  const cur = (state.config && state.config.share_dir) || '';
+  if (!dir || dir === cur) {
+    if (dir) payload.share_dir = dir;
+    try { await saveCfg(payload); } catch (e) { toast(e.message); }
+    return;
+  }
+  // 换了目录：先给影响面，确认后才写
+  try {
+    const d = await fetchSharePreview(dir);
+    payload.share_dir = d.path;
+    showModal('把共享目录换成这个？', shareConfirmHtml(d), () => saveCfg(payload));
+  } catch (e) { toast(e.message); }
+});
+$('btnChangePass').addEventListener('click', async () => {
+  const pass = $('newAdminPass').value;
+  const confirm = $('newAdminPass2').value;
+  if (!pass || !confirm) return toast('请填写两次新密码');
+  if (pass.length < 6) return toast('密码至少 6 位');
+  if (pass !== confirm) return toast('两次新密码不一致，请重新输入');
+  const me = state.users.find(u => u.id === state.user.id) || state.user;
+  try {
+    await api('/api/users', { method: 'POST', json: {
+      action: 'update', id: me.id, password: pass, perm_read: me.perm_read, perm_upload: me.perm_upload,
+      perm_rename: me.perm_rename, perm_delete: me.perm_delete, is_admin: me.is_admin, disabled: false
+    } });
+    $('newAdminPass').value = '';
+    $('newAdminPass2').value = '';
+    showModal('修改成功',
+      '<p>管理员密码已修改。</p><p class="sub">下次登录用新密码，当前登录状态仍有效。</p>',
+      async () => {}, true);
+  } catch (e) { toast(e.message); }
+});
+$('btnCopyUrl').addEventListener('click', async () => {
+  const url = state.copyUrl || location.origin;
+  try { await navigator.clipboard.writeText(url); toast('已复制局域网地址：' + url); }
+  catch (e) { toast('复制失败，请手动复制：' + url); }
+});
+if ($('btnCopyStartup')) {
+  $('btnCopyStartup').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText('shell:startup');
+      toast('已复制。粘贴到「运行」窗口回车即可');
+    } catch (e) {
+      toast('复制失败，请手动输入：shell:startup');
+    }
+  });
+}
+
+$('btnShutdown').addEventListener('click', () => {
+  showModal('退出轻享',
+    '<p>确定关闭共享服务？</p><p class="sub">关闭后同事和手机都无法访问，程序文件夹可安全删除；共享目录里的文件不会删。</p>',
+    async () => {
+      try {
+        await api('/api/shutdown', { method: 'POST' });
+        document.body.innerHTML = '<div style="display:flex;height:100vh;align-items:center;justify-content:center;font:16px/1.8 system-ui;color:#374151;text-align:center">' +
+          '<div><h2 style="margin:0 0 10px">轻享已退出</h2><p>服务已关闭，现在可安全删除程序文件夹。<br>下次使用请重新双击程序。</p></div></div>';
+      } catch (e) { toast(e.message); }
+    });
+});
+
+/* ---------------- 启动 ---------------- */
+$('loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('loginErr').textContent = '';
+  try {
+    const d = await api('/api/login', { method: 'POST', json: {
+      username: $('loginUser').value.trim(), password: $('loginPass').value
+    } });
+    const s = await api('/api/session');
+    enterApp(d.user, s.title, s);
+  } catch (err) { $('loginErr').textContent = err.message; }
+});
+$('btnLogout').addEventListener('click', async () => {
+  try { await api('/api/logout', { method: 'POST' }); } catch (e) {}
+  showLogin();
+});
+/* 页面心跳：告诉服务端"这个页面还开着"，这样再双击程序图标时不会再开新标签页 */
+function startHeartbeat() {
+  const beat = () => {
+    fetch('/api/ping', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
+  };
+  beat();
+  setInterval(beat, 15000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) beat(); });
+}
+
+(async function init() {
+  startHeartbeat();
+  try {
+    const s = await api('/api/session');
+    if (s.user) enterApp(s.user, s.title, s); else showLogin();
+  } catch (e) { showLogin(); }
+})();

@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>轻享 {{VERSION}} · 局域网文件共享</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<!-- 登录 -->
+<div id="loginView" class="login-page">
+  <div class="login-card">
+    <div class="login-logo">轻</div>
+    <h1>轻享 <span class="ver">{{VERSION}}</span></h1>
+    <p class="login-sub">局域网共享 · 权限 · 日志</p>
+    <form id="loginForm">
+      <label>用户名</label>
+      <input id="loginUser" type="text" autocomplete="username" value="admin" required>
+      <label>密码</label>
+      <input id="loginPass" type="password" autocomplete="current-password" placeholder="请输入访问密码" required>
+      <button class="btn primary block" type="submit">登录</button>
+    </form>
+    <p id="loginErr" class="error-text"></p>
+    <p class="login-tip">密码在<b>运行轻享的那台电脑</b>上：托盘图标右键 →「重置管理员密码」，或打开 <code>data\初始密码.txt</code>。</p>
+    <p class="login-tip warn">HTTP 明文传输，仅限可信局域网，勿暴露公网。</p>
+  </div>
+</div>
+
+<!-- 主体 -->
+<div id="appView" class="hidden">
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark">轻</span><span class="brand-name" id="siteTitle">轻享 {{VERSION}}</span></div>
+    <div class="top-actions">
+      <span class="user-chip" id="userChip"></span>
+      <button class="btn ghost" id="btnLogout">退出</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="side-label">工作台</div>
+      <button class="nav-item active" data-tab="files"><span class="nav-ico">📁</span>文件共享</button>
+      <button class="nav-item admin-only hidden" data-tab="users"><span class="nav-ico">👥</span>用户管理</button>
+      <button class="nav-item admin-only hidden" data-tab="logs"><span class="nav-ico">📜</span>访问日志</button>
+      <button class="nav-item admin-only hidden" data-tab="settings"><span class="nav-ico">⚙️</span>设置</button>
+      <div class="side-foot">
+        <div class="side-label">访问地址</div>
+        <code id="sideUrl"></code>
+        <button class="btn tiny" id="btnCopyUrl">复制地址</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <!-- 首启引导：密码还是初始值、且没点过「知道了」时出现 -->
+      <section class="card welcome-card hidden" id="welcomeCard">
+        <h3>分享已就绪<span class="tag-opt">首次使用</span></h3>
+        <p class="sub">你在本机打开这个页面<b>不用密码</b>。手机或同事用下面这条地址，密码照抄即可——也可以直接给他们发「接入脚本」，一个字都不用输。</p>
+        <div class="welcome-grid">
+          <div>
+            <div class="addr-label">局域网地址（手机 / 同事）</div>
+            <code class="big-code" id="welcomeUrl">—</code>
+            <button class="btn tiny" id="btnCopyWelcome" type="button">复制</button>
+          </div>
+          <div>
+            <div class="addr-label">访问密码</div>
+            <code class="big-code" id="welcomePw">—</code>
+          </div>
+          <div class="qr-cell">
+            <div class="addr-label">扫码用手机打开</div>
+            <canvas id="welcomeQr" class="qr-canvas" width="116" height="116"></canvas>
+          </div>
+        </div>
+        <div class="welcome-actions">
+          <button class="btn primary" id="btnWelcomeFw">让同事能连（放行防火墙）</button>
+          <button class="btn" id="btnWelcomeScript">生成接入脚本</button>
+          <button class="btn ghost" id="btnWelcomeDone">知道了</button>
+        </div>
+        <p class="sub" id="welcomeFwHint">首次运行需要放行一次防火墙，否则手机连不上。</p>
+      </section>
+      <!-- 文件共享 -->
+      <section class="tab-panel" id="tab-files">
+        <div class="page-head">
+          <div>
+            <h2>文件共享</h2>
+            <div class="crumb" id="crumb"></div>
+          </div>
+          <div class="head-actions">
+            <button class="btn" id="btnUp">⬆️ 上一级</button>
+            <button class="btn" id="btnRefresh">🔄 刷新</button>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <button class="btn primary" id="btnUpload">⬆ 上传文件</button>
+          <button class="btn" id="btnUploadDir">📂 上传文件夹</button>
+          <button class="btn" id="btnMkdir">📁 新建文件夹</button>
+          <button class="btn" id="btnDownload">⬇ 下载选中</button>
+          <button class="btn danger" id="btnDelete">🗑 批量删除</button>
+          <input type="file" id="fileInput" multiple hidden>
+          <input type="file" id="dirInput" webkitdirectory directory multiple hidden>
+          <span class="selected-hint" id="selectedHint">已选 0 项</span>
+        </div>
+
+        <div class="dropzone" id="dropzone">
+          <span>拖文件到此上传（支持多选、文件夹、ZIP 自动解压；4MB 以上分块，断后重选同一文件续传）</span>
+          <div class="progress-wrap hidden" id="progressWrap"><div class="progress-bar" id="progressBar"></div></div>
+          <span class="progress-label" id="progressLabel"></span>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table" id="fileTable">
+            <thead><tr>
+              <th class="col-check"><input type="checkbox" id="checkAll"></th>
+              <th>名称</th><th class="col-size">大小</th><th class="col-time">修改时间</th><th class="col-ops">操作</th>
+            </tr></thead>
+            <tbody id="fileBody"></tbody>
+          </table>
+          <div class="empty hidden" id="fileEmpty">此文件夹暂无文件</div>
+        </div>
+      </section>
+
+      <!-- 用户管理 -->
+      <section class="tab-panel hidden admin-only" id="tab-users">
+        <div class="page-head">
+          <div><h2>用户管理</h2><p class="sub">为成员分配读取、上传、重命名、删除权限</p></div>
+          <button class="btn primary" id="btnAddUser">＋ 新建用户</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table" id="userTable">
+            <thead><tr><th>用户名</th><th>权限</th><th>角色</th><th>状态</th><th class="col-ops">操作</th></tr></thead>
+            <tbody id="userBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 访问日志 -->
+      <section class="tab-panel hidden admin-only" id="tab-logs">
+        <div class="page-head">
+          <div><h2>访问日志</h2><p class="sub" id="logTotal">共 0 条记录</p></div>
+          <div class="head-actions">
+            <input id="logSearch" class="input" type="search" placeholder="搜用户 / 路径 / 操作">
+            <button class="btn" id="btnLogRefresh">刷新</button>
+            <button class="btn danger" id="btnLogClear">清空日志</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table" id="logTable">
+            <thead><tr><th class="col-time">时间</th><th>用户</th><th>IP</th><th>操作</th><th>路径</th><th>状态</th></tr></thead>
+            <tbody id="logBody"></tbody>
+          </table>
+        </div>
+        <div class="pager">
+          <button class="btn tiny" id="logPrev">上一页</button>
+          <span id="logPage">1 / 1</span>
+          <button class="btn tiny" id="logNext">下一页</button>
+        </div>
+      </section>
+
+      <!-- 设置 -->
+      <section class="tab-panel hidden admin-only" id="tab-settings">
+        <div class="page-head"><div><h2>设置</h2><p class="sub">保存后立即生效</p></div></div>
+        <div class="card">
+          <label>站点名称</label>
+          <input class="input" id="cfgTitle" maxlength="60">
+          <label>服务端口（1024–65535，改后需重启）</label>
+          <input class="input" id="cfgPort" type="number" min="1024" max="65535">
+          <label>共享目录（留空则用 data\share）</label>
+          <div class="input-row">
+            <input class="input" id="cfgShareDir" placeholder="例如 D:\共享文件">
+            <button class="btn" id="btnPickDir" type="button">浏览…</button>
+          </div>
+          <p class="sub">「浏览…」的弹窗出现在<b>运行轻享的那台电脑</b>上，会自动置顶；若没看到请按 <kbd>Alt</kbd>+<kbd>Tab</kbd>。用别的电脑远程管理时请直接填路径。</p>
+          <p class="sub" id="cfgShareHint"></p>
+          <div id="shareHistory" class="hist"></div>
+          <label class="check-line"><input type="checkbox" id="cfgZip"> 上传 ZIP 自动解压到同名文件夹</label>
+          <label>日志保留条数（0 为不限）</label>
+          <input class="input" id="cfgRetention" type="number" min="0" max="1000000">
+          <div class="card-actions"><button class="btn primary" id="btnSaveCfg">保存设置</button></div>
+        </div>
+        <div class="card">
+          <h3>右键共享文件夹<span class="tag-opt">可选</span></h3>
+          <p class="sub">装上后，在资源管理器里右键任意文件夹 → <b>用轻享共享此文件夹</b>，不用再手输路径。
+            也可以直接把文件夹拖到程序图标上，效果相同。</p>
+          <div class="auto-row">
+            <span class="auto-state" id="cmState">正在检测…</span>
+            <button class="btn" id="btnCtxMenu">安装右键菜单</button>
+          </div>
+          <p class="sub" id="cmHint"></p>
+          <p class="sub warn-text">共享根只有一个：换了目录，原来的目录就不再共享，同事已映射的盘会直接变成新目录。</p>
+        </div>
+        <div class="card" id="card-firewall">
+          <h3>防火墙<span class="tag-opt">只需一次</span></h3>
+          <p class="sub">放行后手机、同事才连得上。规则按程序放行，<b>改端口不用重做</b>；删程序前可以在这里移除，不留系统痕迹。</p>
+          <div class="auto-row">
+            <span class="auto-state" id="fwState">正在检测…</span>
+            <div class="head-actions">
+              <button class="btn primary" id="btnFwApply" type="button">放行</button>
+              <button class="btn" id="btnFwRemove" type="button">移除规则</button>
+            </div>
+          </div>
+          <p class="sub" id="fwHint">点「放行」会弹出一次 Windows 管理员授权。</p>
+        </div>
+        <div class="card" id="card-password">
+          <h3>密码与本机登录</h3>
+          <p class="sub">本机（这台电脑上）打开管理页<b>不需要密码</b>，所以不存在"忘了密码进不去"；手机和同事远程访问才需要密码。</p>
+          <label class="check-line"><input type="checkbox" id="cfgLocalLogin"> 本机免密登录（推荐）</label>
+          <p class="sub">关掉之后，这台电脑打开管理页也要输密码。忘了密码可以在托盘右键「重置管理员密码」，所以不会把自己锁在外面。</p>
+          <div class="auto-row">
+            <span class="auto-state" id="pwState">—</span>
+            <button class="btn" id="btnResetPw" type="button">重置访问密码</button>
+          </div>
+          <p class="sub" id="pwHint"></p>
+          <details class="fold">
+            <summary>想自己设一个密码</summary>
+            <label>新密码（至少 6 位）</label>
+            <input class="input" id="newAdminPass" type="password" autocomplete="new-password" placeholder="请输入新密码">
+            <label>确认新密码</label>
+            <input class="input" id="newAdminPass2" type="password" autocomplete="new-password" placeholder="再次输入新密码">
+            <div class="card-actions"><button class="btn primary" id="btnChangePass" type="button">修改密码</button></div>
+          </details>
+        </div>
+        <div class="card">
+          <h3>同事怎么进共享（不用输地址，也不用输账号）</h3>
+          <p class="sub">先在「用户管理」里建好同事账号（权限按账号设置），这里选人、下载脚本发过去：
+            对方双击 → 点一次「是」→ 桌面出现「轻享共享文件夹」，浏览器还顺手免密登录。</p>
+          <div class="acc-row">
+            <label for="scriptUser">用哪个账号发给他</label>
+            <select id="scriptUser" class="input"></select>
+          </div>
+          <div id="clientScripts" class="script-grid"></div>
+          <p class="sub" id="scriptHint">正在读取账号列表…</p>
+          <div class="divider"></div>
+          <p class="sub">手机/平板：不用装任何东西，浏览器输入下面地址登录即可（把地址长按存成书签）。</p>
+          <div id="lanUnc" class="lan-urls"></div>
+          <div class="qr-box">
+            <canvas id="settingsQr" class="qr-canvas" width="132" height="132"></canvas>
+            <div class="qr-text">
+              <b>扫码用手机打开</b>
+              <p class="sub">手机扫这个码直接进登录页，不用手打 IP 和端口；密码照首启卡片填一次，浏览器会记住。换网络后这里会自动变成新地址。</p>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>你自己电脑上的入口</h3>
+          <p class="sub">双击程序目录下的 <code>本机-创建入口.bat</code>，桌面生成「轻享共享文件夹」，直接打开本机共享目录（不映射盘符、不产生网络位置）。</p>
+        </div>
+        <div class="card">
+          <h3>访问地址</h3>
+          <p class="sub">同一台电脑用「本机地址」；<b>手机、平板必须用「局域网地址」</b>——手机上的 127.0.0.1 指手机自己，打不开。</p>
+          <div class="addr-label">本机地址（仅本机可用）</div>
+          <div id="localUrls" class="lan-urls"></div>
+          <div class="addr-label">局域网地址（手机 / 其他电脑用）</div>
+          <div id="lanUrls" class="lan-urls"></div>
+          <p class="sub">手机 Chrome 输入上面地址即可登录，可添加到主屏幕。</p>
+          <details class="fold">
+            <summary>换电脑或换网络怎么办？</summary>
+            <ul class="hint-list">
+              <li><b>换电脑</b>：整个程序文件夹（含 <code>data</code>）拷到新电脑，双击运行即可；防火墙会在首次启动时再问一次（规则属于系统，不跟着文件夹走）。只拷 exe 会丢账号和已共享的文件。</li>
+              <li><b>换网络</b>：程序不用重装，上面「局域网地址」自动更新。同事的映射盘会失效，重新发一次接入脚本即可。</li>
+              <li><b>端口不用管</b>：默认 8765；被占用会自动顺延一个，地址栏里显示的就是真实端口。</li>
+            </ul>
+          </details>
+          <p class="sub warn-text">安全提示：HTTP 明文传输（无 HTTPS），仅限可信的家庭 / 办公局域网；勿做端口映射或上公网，否则账号密码可能被同网段抓包。</p>
+        </div>
+        <div class="card">
+          <h3>开机自动启动<span class="tag-opt">可选</span></h3>
+          <p class="sub">只在「这台电脑长期开机、当共享主机」时需要。平时双击程序即可，可跳过。</p>
+          <div class="auto-row">
+            <span class="auto-state" id="autoState">正在检测…</span>
+            <button class="btn primary" id="btnAuto">开启开机自启</button>
+          </div>
+          <p class="sub" id="autoHint">开启后登录 Windows 自动共享，<b>不弹窗口、不弹浏览器</b>。</p>
+          <p class="sub tip-line">移动了程序文件夹或换了新版本，回来重点一次「开启」，快捷方式会指向新位置。</p>
+        </div>
+        <div class="card">
+          <h3>退出轻享</h3>
+          <p class="sub">平时用托盘图标：<b>右下角托盘 → 右键 →「退出轻享」</b>。退出后才可以把整个程序文件夹删掉（共享目录里的文件不会被删）。</p>
+          <div class="card-actions"><button class="btn" id="btnShutdown">退出轻享（关服务）</button></div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<!-- 通用弹窗 -->
+<div id="modal" class="modal hidden">
+  <div class="modal-card">
+    <h3 id="modalTitle">提示</h3>
+    <div id="modalBody"></div>
+    <p id="modalErr" class="error-text"></p>
+    <div class="modal-actions">
+      <button class="btn" id="modalCancel">取消</button>
+      <button class="btn primary" id="modalOk">确定</button>
+    </div>
+  </div>
+</div>
+<div id="toast" class="toast hidden"></div>
+
+<script src="/app.js"></script>
+</body>
+</html>

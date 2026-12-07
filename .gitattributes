@@ -1,0 +1,6 @@
+# bat 须保持 CRLF，否则 cmd 下可能执行异常
+*.bat text eol=crlf
+
+# 二进制不做换行转换
+*.exe binary
+*.db binary

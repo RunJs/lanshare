@@ -1,0 +1,11 @@
+data/
+*.exe
+build/
+dist/
+__pycache__/
+
+# 旧版归档压缩包：只在本机留存便于追溯，确认不需要后直接删除，不进版本库
+旧版归档-*.zip
+
+# 模板版本戳（运行时生成）
+templates/.version
