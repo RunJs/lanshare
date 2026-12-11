@@ -1085,9 +1085,15 @@ def page_is_open():
     return ts > 0 and (time.time() - ts) <= PAGE_OPEN_TTL
 
 
-def open_admin_page(port, query=""):
-    """打开管理页；页面已经开着就不再开新标签。"""
-    if not query and page_is_open():
+def open_admin_page(port, query="", force=False):
+    """打开管理页。
+
+    force=True：用户主动操作（双击程序 / 点托盘菜单），无条件开新页——
+    不能用"页面还开着"的 45 秒心跳去挡，否则用户关掉标签页后 45 秒内
+    怎么点都没反应。
+    force=False：程序自动开页时，页面已开就不再新开标签。
+    """
+    if not force and not query and page_is_open():
         log_line("重复启动：管理页已开，跳过开页")
         return False
     try:
@@ -1288,7 +1294,7 @@ def _tray_menu(hwnd):
     finally:
         u32.DestroyMenu(menu)
     if cmd == MENU_OPEN:
-        open_admin_page(TRAY["port"], "")
+        open_admin_page(TRAY["port"], "", force=True)
     elif cmd == MENU_COPY:
         copy_text(TRAY["url"])
     elif cmd == MENU_RESET:
@@ -1390,7 +1396,7 @@ def _tray_run():
         try:
             if msg == WM_TRAY_CALLBACK:
                 if lp == 0x0202:                 # 左键：打开管理页
-                    open_admin_page(TRAY["port"], "")
+                    open_admin_page(TRAY["port"], "", force=True)
                 elif lp == 0x0205:               # 右键：菜单
                     _tray_menu(hwnd)
                 return 0
@@ -4034,12 +4040,10 @@ def main():
             except Exception as e:
                 msgbox("共享请求没能交给正在运行的%s：%s" % (PRODUCT, e), icon=0x30)
                 return 3
-        if st.get("page_open"):
-            emit("管理页已经在浏览器里开着，这次不再新开标签页。")
-            log_line("重复启动：管理页已开，跳过开页")
-            return 0
+        # 用户主动双击，就是要打开管理页——不再用「页面还开着」的心跳去挡，
+        # 否则用户关掉标签页后短时间内怎么双击都没反应。
         emit("检测到 %s 已在运行，打开管理页。" % PRODUCT)
-        open_admin_page(port)
+        open_admin_page(port, "", force=True)
         return 0
 
     # ---- 初始化 ------------------------------------------------------------
