@@ -660,19 +660,23 @@ function renderScriptLong() {
       '<div class="empty-hint">还没有同事账号。请先到「<b>用户管理</b>」新建账号（每人一个，密码自设），' +
       '建好后回到这里，就能选人并下载入口文件发给他。</div>';
     $('scriptLongHint').innerHTML = '当前还没有普通账号，先去「用户管理」建一个。';
+    const th = $('scriptTrustHint');
+    if (th) th.innerHTML = '';
     return;
   }
 
   // 有账号：下拉选人 + 下载
   const prev = $('scriptLongUser') ? $('scriptLongUser').value : '';
   area.innerHTML =
-    '<div class="acc-row"><label for="scriptLongUser">用哪个账号发给他</label>' +
+    '<div class="acc-row"><label for="scriptLongUser">给同事哪个账号</label>' +
     '<select id="scriptLongUser" class="input">' +
     list.map(u => '<option value="' + u.id + '">' + esc(u.username) + '</option>').join('') +
     '</select></div>' +
     '<div id="clientScripts" class="script-grid">' +
     (ips.length ? ips.map(ip => _scriptLinks(ip, '&uid=' + encodeURIComponent(prev || list[0].id))).join('') : '<p class="sub">（未检测到局域网地址，请检查网络）</p>') +
     '</div>';
+  const th = $('scriptTrustHint');
+  if (th) th.innerHTML = '统信UOS/麒麟的同事首次双击 .desktop 若弹「是否信任此应用」，点一次「是 / 信任并启动」，之后双击直接进。';
   const sel = $('scriptLongUser');
   if (sel) {
     if (prev && list.some(u => String(u.id) === prev)) sel.value = prev;
