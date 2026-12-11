@@ -189,7 +189,7 @@ kbd{display:inline-block;min-width:22px;text-align:center;padding:1px 6px;border
 
 /* 首启引导卡片（v1.2） */
 .welcome-card{max-width:820px;border-color:#bfdbfe;background:linear-gradient(180deg,#f7fbff,#fff)}
-.welcome-grid{display:grid;grid-template-columns:1fr 1fr auto;gap:14px;margin:8px 0 4px;align-items:start}
+.welcome-grid{display:grid;grid-template-columns:1fr auto;gap:14px;margin:8px 0 4px;align-items:start}
 .big-code{display:inline-block;margin:4px 6px 0 0;font-size:14px;letter-spacing:.04em;
   background:#eff6ff;border:1px solid #dbeafe;border-radius:8px;padding:6px 10px;color:#1d4ed8;word-break:break-all}
 .welcome-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}

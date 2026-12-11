@@ -256,7 +256,6 @@ function renderWelcome(net) {
   const port = (net && net.port) || location.port;
   const url = ip ? 'http://' + ip + ':' + port + '/' : location.origin + '/';
   $('welcomeUrl').textContent = url;
-  $('welcomePw').textContent = net.initial_password || '（已自定义）';
   $('welcomeCard').classList.remove('hidden');
   QRMini.draw($('welcomeQr'), url, 112);
   renderFw({ present: !!(net.firewall && net.firewall.ok), state: net.firewall });
