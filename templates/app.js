@@ -690,8 +690,7 @@ function renderScriptLong() {
 function renderScriptLongHint(uid) {
   const u = (state.users || []).find(x => String(x.id) === uid);
   $('scriptLongHint').innerHTML = '会给账号「<b>' + esc(u ? u.username : '') + '</b>」生成入口文件：' +
-    'Windows 脚本内置一个新生成的接入密码（该账号旧密码失效，已登录浏览器不受影响）；' +
-    '<b>统信UOS/麒麟的 .desktop 双击即免密直进、长期有效</b>。权限按这个账号的设置走。';
+    '同事双击即进共享，<b>不用输账号密码</b>，权限按这个账号的设置走。';
 }
 
 function renderScriptTemp() {
