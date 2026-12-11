@@ -1078,6 +1078,12 @@ def mark_page_seen():
         PAGE_SEEN["ts"] = time.time()
 
 
+def mark_page_left():
+    """页面关闭时由前端通知：立即清零，双击/托盘就能立刻再开新页。"""
+    with PAGE_SEEN_LOCK:
+        PAGE_SEEN["ts"] = 0.0
+
+
 def page_is_open():
     """浏览器里是否还有管理页开着（依据前端心跳）。"""
     with PAGE_SEEN_LOCK:
@@ -1085,15 +1091,13 @@ def page_is_open():
     return ts > 0 and (time.time() - ts) <= PAGE_OPEN_TTL
 
 
-def open_admin_page(port, query="", force=False):
-    """打开管理页。
+def open_admin_page(port, query=""):
+    """打开管理页；页面已经开着就不再开新标签。
 
-    force=True：用户主动操作（双击程序 / 点托盘菜单），无条件开新页——
-    不能用"页面还开着"的 45 秒心跳去挡，否则用户关掉标签页后 45 秒内
-    怎么点都没反应。
-    force=False：程序自动开页时，页面已开就不再新开标签。
+    判定依据 page_is_open()：前端每 15 秒心跳 + 关闭页面时发 leave 通知，
+    因此"页面是否还开着"是准确的——关掉标签页后立刻就能再双击打开。
     """
-    if not force and not query and page_is_open():
+    if not query and page_is_open():
         log_line("重复启动：管理页已开，跳过开页")
         return False
     try:
@@ -1294,7 +1298,7 @@ def _tray_menu(hwnd):
     finally:
         u32.DestroyMenu(menu)
     if cmd == MENU_OPEN:
-        open_admin_page(TRAY["port"], "", force=True)
+        open_admin_page(TRAY["port"], "")
     elif cmd == MENU_COPY:
         copy_text(TRAY["url"])
     elif cmd == MENU_RESET:
@@ -1396,7 +1400,7 @@ def _tray_run():
         try:
             if msg == WM_TRAY_CALLBACK:
                 if lp == 0x0202:                 # 左键：打开管理页
-                    open_admin_page(TRAY["port"], "", force=True)
+                    open_admin_page(TRAY["port"], "")
                 elif lp == 0x0205:               # 右键：菜单
                     _tray_menu(hwnd)
                 return 0
@@ -2949,7 +2953,11 @@ class Handler(BaseHTTPRequestHandler):
             # 不需要登录（登录页也算"页面开着"），不写访问日志（否则每 15 秒一条）。
             ip = (self.client_address[0] if self.client_address else "") or ""
             if ip in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
-                mark_page_seen()
+                # 页面关闭时前端会发 leave=1，立即清零，避免 45 秒误判窗口
+                if self.query.get("leave"):
+                    mark_page_left()
+                else:
+                    mark_page_seen()
             self.send_json({"ok": True, "page_open": page_is_open()})
             return
         if r == "/api/login":
@@ -4040,10 +4048,10 @@ def main():
             except Exception as e:
                 msgbox("共享请求没能交给正在运行的%s：%s" % (PRODUCT, e), icon=0x30)
                 return 3
-        # 用户主动双击，就是要打开管理页——不再用「页面还开着」的心跳去挡，
-        # 否则用户关掉标签页后短时间内怎么双击都没反应。
+        # 页面还开着就不重复开（page_is_open 靠心跳 + 关闭时的 leave 通知，是准确的）；
+        # 关掉标签页后 leave 通知已清零，这里能立即再开。
         emit("检测到 %s 已在运行，打开管理页。" % PRODUCT)
-        open_admin_page(port, "", force=True)
+        open_admin_page(port)
         return 0
 
     # ---- 初始化 ------------------------------------------------------------

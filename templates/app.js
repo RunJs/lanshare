@@ -1186,6 +1186,14 @@ function startHeartbeat() {
   beat();
   setInterval(beat, 15000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) beat(); });
+  // 页面关闭/刷新时，通知服务端"我走了"，立即清零，避免 45 秒误判导致双击打不开
+  window.addEventListener('pagehide', () => {
+    try {
+      navigator.sendBeacon('/api/ping?leave=1');
+    } catch (e) {
+      fetch('/api/ping?leave=1', { method: 'POST', credentials: 'same-origin', keepalive: true }).catch(() => {});
+    }
+  });
 }
 
 (async function init() {
