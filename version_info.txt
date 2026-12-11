@@ -1,7 +1,7 @@
 VSVersionInfo(
   ffi=FixedFileInfo(
-    filevers=(1, 0, 0, 0),
-    prodvers=(1, 0, 0, 0),
+    filevers=(1, 1, 0, 0),
+    prodvers=(1, 1, 0, 0),
     mask=0x3f,
     flags=0x0,
     OS=0x40004,
@@ -16,12 +16,12 @@ VSVersionInfo(
         [
           StringStruct(u'CompanyName', u'轻享'),
           StringStruct(u'FileDescription', u'轻享 · 局域网文件共享（单文件、免安装）'),
-          StringStruct(u'FileVersion', u'1.0.0'),
+          StringStruct(u'FileVersion', u'1.1.0'),
           StringStruct(u'InternalName', u'LanShare'),
           StringStruct(u'LegalCopyright', u'MIT License'),
-          StringStruct(u'OriginalFilename', u'轻享-v1.0.0.exe'),
+          StringStruct(u'OriginalFilename', u'轻享-v1.1.0.exe'),
           StringStruct(u'ProductName', u'轻享'),
-          StringStruct(u'ProductVersion', u'1.0.0')
+          StringStruct(u'ProductVersion', u'1.1.0')
         ]
       )
     ]),

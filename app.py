@@ -49,7 +49,7 @@ LOG_PATH = os.path.join(DATA_DIR, "server.log")
 LOG_MAX_BYTES = 2 * 1024 * 1024          # 超过即轮转为 server.log.1，避免无限增长
 INITIAL_PW_PATH = os.path.join(DATA_DIR, "初始密码.txt")
 PRODUCT = "轻享"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 IS_WINDOWS = (os.name == "nt")
 ctypes = None
@@ -1638,12 +1638,34 @@ def make_login_token(user_id, ttl=LOGIN_TOKEN_TTL):
     return tok
 
 
+def make_permanent_token(user_id):
+    """长期免密入口：expires=0 表示永久有效，不消费、不失效。
+
+    供同事桌面的 .desktop 图标长期免密登录用。token 明文写进接入文件里，
+    因此只允许绑定普通账号（调用方已校验非 admin）。撤销方式：删除/停用
+    该账号，或下次生成时换新 token 覆盖。
+    """
+    tok = secrets.token_urlsafe(24)
+    with LOCK:
+        # 一个账号只保留一个永久 token，重复生成即覆盖旧值
+        DB.execute("DELETE FROM login_tokens WHERE user_id=? AND expires=0", (user_id,))
+        DB.execute("INSERT INTO login_tokens (token,user_id,expires) VALUES (?,?,0)",
+                   (tok, user_id))
+        DB.commit()
+    return tok
+
+
 def consume_login_token(tok):
-    """取到就删，无论是否过期。返回用户行或 None。"""
+    """校验免密 token。永久 token（expires=0）不删除、不失效；
+    一次性 token 取到就删（无论是否过期）。返回用户行或 None。"""
     if not tok:
         return None
     with LOCK:
         row = DB.execute("SELECT user_id, expires FROM login_tokens WHERE token=?", (tok,)).fetchone()
+        # 永久 token：留在库里继续可用
+        if row and row["expires"] == 0:
+            return DB.execute("SELECT * FROM users WHERE id=? AND disabled=0", (row["user_id"],)).fetchone()
+        # 一次性 token：用后即删
         DB.execute("DELETE FROM login_tokens WHERE token=?", (tok,))
         DB.commit()
     if not row or row["expires"] < int(time.time()):
@@ -1978,42 +2000,32 @@ exit /b 0
 
 
 def linux_setup_script(ip, port, user="", password="", token="", temp=True):
-    """统信 UOS / 银河麒麟等 Linux 桌面的傻瓜脚本。"""
-    url = f"dav://{ip}:{port}/"
+    """统信 UOS / 银河麒麟等 Linux 桌面的接入文件。
+
+    教训：不能交付 .sh。UOS/麒麟的文件管理器把 .sh 默认关联到文本编辑器，
+    双击只编辑不执行；且经浏览器/微信下载后可执行位必丢，直接 ./脚本 报
+    Permission denied。所以这里直接交付一个 .desktop 文件——Linux 桌面原生
+    快捷方式，用户把它放进桌面后，文件管理器识别它、双击即执行 Exec 命令，
+    不涉及可执行位、不被当脚本打开。
+
+    优先走浏览器免密入口（xdg-open http），不依赖 dav:// 挂载（UOS 常缺
+    davfs2/gvfs，挂载失败报 Permission denied）。
+    """
     web = f"http://{ip}:{port}/"
     login = f"{web}api/token-login?k={token}" if token else web
     exp = "24 小时后失效" if temp else "长期有效"
-    return f"""#!/bin/bash
-# 轻享共享文件夹 - 一键接入（统信UOS / 银河麒麟 / 其他 Linux 桌面）
-# 双击即可；若无法执行，在终端运行：bash 本文件名
-set -e
-echo "=========================================================="
-echo " 轻享共享文件夹 - 一键接入"
-echo " 服务器：{ip}:{port}"
-echo " 账号：{user}    密码：{password}"
-echo " （{exp}；系统弹框要账号时照上面填）"
-echo "=========================================================="
-
-DESK=$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")
-mkdir -p "$DESK"
-cat > "$DESK/轻享共享文件夹.desktop" <<'EOF'
-[Desktop Entry]
+    return f"""[Desktop Entry]
 Type=Application
+Version=1.0
 Name=轻享共享文件夹
-Comment=双击打开轻享共享文件夹
-Exec=xdg-open "{url}"
+Name[zh_CN]=轻享共享文件夹
+Comment=双击打开轻享共享文件夹（{exp}）
+Comment[zh_CN]=双击打开轻享共享文件夹（{exp}）
+Exec=xdg-open "{login}"
 Icon=folder
 Terminal=false
-EOF
-chmod +x "$DESK/轻享共享文件夹.desktop"
-echo "桌面快捷方式已创建：轻享共享文件夹"
-
-if command -v zenity >/dev/null 2>&1; then
-  zenity --info --title="轻享" --text="设置完成。\n\n账号：{user}\n密码：{password}\n（{exp}）\n\n双击桌面「轻享共享文件夹」即可打开，首次弹框按上面填、勾选记住密码。" || true
-fi
-
-xdg-open "{url}" 2>/dev/null || xdg-open "{login}" 2>/dev/null || echo "请手动打开浏览器访问：{login}"
-echo "完成。以后双击桌面图标即可进入。"
+Categories=Network;FileTransfer;
+StartupNotify=false
 """
 
 
@@ -2744,12 +2756,14 @@ class Handler(BaseHTTPRequestHandler):
             ip = self.query.get("ip") or (lan_ips() or ["127.0.0.1"])[0]
             port = int(CONFIG.get("port", 8765))
             user, pw, uid, temp = self.access_credentials(self.query.get("uid"))
-            token = make_login_token(uid)
+            # 长期账号 → 永久免密 token（双击图标直进，永不失效）；
+            # 临时访客 → 一次性 token（10 分钟，用后即废）
+            token = make_login_token(uid) if temp else make_permanent_token(uid)
             self.action = "生成Linux接入脚本"
-            self.detail = "%s | %s%s" % (ip, user, "（临时 24h）" if temp else "")
+            self.detail = "%s | %s%s" % (ip, user, "（临时 24h）" if temp else "（长期免密）")
             data = linux_setup_script(ip, port, user, pw, token, temp).encode("utf-8")
-            self.send_bytes(data, "application/octet-stream", headers={
-                "Content-Disposition": "attachment; filename*=UTF-8''" + urllib.parse.quote("轻享-同事配置-UOS麒麟.sh")
+            self.send_bytes(data, "application/x-desktop", headers={
+                "Content-Disposition": "attachment; filename*=UTF-8''" + urllib.parse.quote("轻享共享文件夹.desktop")
             })
             return
         if r in ("/style.css", "/app.js", "/favicon.ico"):
@@ -3784,6 +3798,45 @@ class Handler(BaseHTTPRequestHandler):
                 DB.execute("DELETE FROM users WHERE id=?", (uid,))
                 DB.commit()
             self.detail = "删除用户 #%d" % uid
+        elif action == "create_batch":
+            # 批量建号：names 为换行/逗号分隔的用户名，统一一个密码 + 一组权限。
+            # 用于办公室多人协作"每人一个账号"的场景，省去逐个建号的繁琐。
+            names_raw = str(body.get("names", ""))
+            password = str(body.get("password", ""))
+            if len(password) < 6:
+                raise HTTPError(400, "密码至少 6 位")
+            names = [n.strip() for n in re.split(r"[\n,，、;；]+", names_raw) if n.strip()]
+            if not names:
+                raise HTTPError(400, "请至少填一个用户名")
+            if len(names) > 100:
+                raise HTTPError(400, "一次最多建 100 个账号")
+            for n in names:
+                if len(n) > 32:
+                    raise HTTPError(400, "用户名「%s」过长（限 32 字符）" % n)
+            salt, hashed = hash_password(password)
+            perm_read = int(bool(body.get("perm_read")))
+            perm_upload = int(bool(body.get("perm_upload")))
+            perm_rename = int(bool(body.get("perm_rename")))
+            perm_delete = int(bool(body.get("perm_delete")))
+            is_admin = int(bool(body.get("is_admin")))
+            created, skipped = [], []
+            with LOCK:
+                for n in names:
+                    exists = DB.execute("SELECT 1 FROM users WHERE username=?", (n,)).fetchone()
+                    if exists:
+                        skipped.append(n)
+                        continue
+                    DB.execute(
+                        """INSERT INTO users (username,pass_hash,dav_ha1,perm_read,perm_upload,perm_rename,perm_delete,is_admin,created_at)
+                           VALUES (?,?,?,?,?,?,?,?,?)""",
+                        (n, salt + "$" + hashed, dav_ha1(n, password),
+                         perm_read, perm_upload, perm_rename, perm_delete, is_admin, now_str()),
+                    )
+                    created.append(n)
+                DB.commit()
+            self.detail = "批量建号 %d 个%s" % (len(created), ("，跳过已存在 %d 个" % len(skipped)) if skipped else "")
+            self.send_json({"ok": True, "created": created, "skipped": skipped})
+            return
         else:
             raise HTTPError(400, "未知操作")
         self.send_json({"ok": True})
@@ -4085,6 +4138,13 @@ def main():
         server.serve_forever()
     except KeyboardInterrupt:
         pass
+    except Exception:
+        # 主循环异常：窗口程序异常会静默消失，必须写进 server.log，
+        # 否则"双击没反应 / 服务莫名退出"时无从排查。
+        log_line("服务主循环异常退出：\n%s" % traceback.format_exc())
+        if not silent:
+            msgbox("服务运行中出现异常，已记录到 data\\server.log。\n\n%s" % traceback.format_exc()[-500:],
+                   icon=0x10)
     finally:
         tray_stop()
         try:

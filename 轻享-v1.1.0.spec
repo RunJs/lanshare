@@ -22,7 +22,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='轻享-v1.0.0',
+    name='轻享-v1.1.0',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

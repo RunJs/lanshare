@@ -124,7 +124,10 @@
       <section class="tab-panel hidden admin-only" id="tab-users">
         <div class="page-head">
           <div><h2>用户管理</h2><p class="sub">为成员分配读取、上传、重命名、删除权限</p></div>
-          <button class="btn primary" id="btnAddUser">＋ 新建用户</button>
+          <div class="head-actions">
+            <button class="btn" id="btnAddBatch">＋ 批量建号</button>
+            <button class="btn primary" id="btnAddUser">＋ 新建用户</button>
+          </div>
         </div>
         <div class="table-wrap">
           <table class="data-table" id="userTable">
@@ -222,14 +225,15 @@
         </div>
         <div class="card">
           <h3>同事怎么进共享（不用输地址，也不用输账号）</h3>
-          <p class="sub">先在「用户管理」里建好同事账号（权限按账号设置），这里选人、下载脚本发过去：
-            对方双击 → 点一次「是」→ 桌面出现「轻享共享文件夹」，浏览器还顺手免密登录。</p>
+          <p class="sub">先在「用户管理」里建好同事账号（权限按账号设置），这里选人、下载文件发过去：
+            Windows 双击一次；统信UOS/麒麟把下载的 <b>.desktop 图标</b>放进桌面、双击即免密直进（长期有效）。</p>
           <div class="acc-row">
             <label for="scriptUser">用哪个账号发给他</label>
             <select id="scriptUser" class="input"></select>
           </div>
           <div id="clientScripts" class="script-grid"></div>
           <p class="sub" id="scriptHint">正在读取账号列表…</p>
+          <p class="sub" style="margin-top:4px">统信UOS/麒麟首次双击 .desktop 若弹「是否信任此应用」，点一次「是 / 信任并启动」即可，之后双击直接进。</p>
           <div class="divider"></div>
           <p class="sub">手机/平板：不用装任何东西，浏览器输入下面地址登录即可（把地址长按存成书签）。</p>
           <div id="lanUnc" class="lan-urls"></div>

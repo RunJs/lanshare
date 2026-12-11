@@ -24,7 +24,7 @@
 
 ### 方式一：直接用 exe（推荐）
 
-1. 从 [Releases](../../releases) 下载 `qingxiang-v1.0.0.exe`（附件用英文名避免下载乱码；自己打包出来的叫 `轻享-v1.0.0.exe`，是同一个程序）
+1. 从 [Releases](../../releases) 下载 `qingxiang-v1.1.0.exe`（附件用英文名避免下载乱码；自己打包出来的叫 `轻享-v1.1.0.exe`，是同一个程序）
 2. 放到**可写**的文件夹（例如 `D:\轻享`），**不要放 `C:\Program Files`**
 3. 双击运行：浏览器自动打开 `http://127.0.0.1:8765/`，**不用登录**
 4. 首启卡片上会显示"局域网地址"和"访问密码"——手机/同事用这个
@@ -70,17 +70,17 @@ python app.py
 
 ```bash
 python -m pip install pyinstaller
-python -m PyInstaller 轻享-v1.0.0.spec --noconfirm
+python -m PyInstaller 轻享-v1.1.0.spec --noconfirm
 ```
 
-产物在 `dist/轻享-v1.0.0.exe`，约 9 MB。构建依赖 `轻享.ico`、`version_info.txt`、`.spec` 三个文件；改版本号时三处要同步：`app.py` 的 `VERSION`、`version_info.txt`、spec 里的 `name`。
+产物在 `dist/轻享-v1.1.0.exe`，约 9 MB。构建依赖 `轻享.ico`、`version_info.txt`、`.spec` 三个文件；改版本号时三处要同步：`app.py` 的 `VERSION`、`version_info.txt`、spec 里的 `name`。
 
 ## 同事怎么访问
 
 | 系统 | 方式 |
 |---|---|
 | Windows | 管理页下载「Windows 一键接入」（可先选发给哪个账号），双击一次、点一次「是」，桌面即出现共享文件夹——凭据已内置，不用输 |
-| 麒麟 / UOS / Ubuntu | 管理页下载「统信UOS / 银河麒麟」脚本，桌面生成入口；账号密码印在脚本里，系统弹框照填即可 |
+| 麒麟 / UOS / Ubuntu | 管理页下载「统信UOS / 银河麒麟」入口文件（`.desktop`，非 `.sh`），放进桌面双击即**免密直进**（长期账号永久免密、零命令）；首次双击点一次「信任并启动」 |
 | 任意系统 / 手机 | **扫管理页上的二维码**（首启卡片、设置页各一个），直接进登录页；也可以浏览器打开 `http://<你的局域网IP>:8765/`，用首启卡片上的密码登录 |
 
 > 手机不能用 `127.0.0.1`——那指手机自己，请用「局域网地址」。
@@ -89,11 +89,11 @@ python -m PyInstaller 轻享-v1.0.0.spec --noconfirm
 
 ```
 轻享/
-├─ 轻享-v1.0.0.exe      主程序（单文件，内置模板）
+├─ 轻享-v1.1.0.exe      主程序（单文件，内置模板）
 ├─ 停止共享.bat          兜底退出（托盘卡住时用）
 ├─ 本机-创建入口.bat      在桌面生成本机共享目录入口
 ├─ templates/           网页模板（可自行修改文案与样式）
-├─ tests/               二维码算法校验（改了前端算法就跑 python tests/qr_check.py）
+├─ tests/               回归测试（二维码算法、接入文件与 token 语义）
 └─ data/                运行时生成：config.json、lanshare.db、初始密码.txt、share/、日志
 ```
 

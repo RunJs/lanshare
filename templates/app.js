@@ -658,17 +658,18 @@ function renderScriptLinks() {
     '<a href="/api/client-setup/windows?ip=' + encodeURIComponent(ip) + q + '" download>' +
     '<b>Windows 一键接入</b><small>' + esc(ip) + ' · Win10/11 通用</small></a>' +
     '<a href="/api/client-setup/linux?ip=' + encodeURIComponent(ip) + q + '" download>' +
-    '<b>统信UOS / 银河麒麟</b><small>' + esc(ip) + ' · Linux 桌面通用</small></a>'
+    '<b>统信UOS / 银河麒麟</b><small>' + esc(ip) + ' · 下载 .desktop 图标，双击免密直进</small></a>'
   ).join('') : '<p class="sub">（未检测到局域网地址，请检查网络）</p>';
   const hint = $('scriptHint');
   if (!hint) return;
   if (uid === 'temp') {
     hint.innerHTML = '临时访客：<b>24 小时后自动删除</b>，只能在共享里读取和上传，不占用户列表。' +
-      '适合"就传几个文件"的临时场合；长期同事请用上面的人名。';
+      '适合"就传几个文件"的临时场合；<b>长期同事请用上面的人名</b>（永久免密、权限按账号走）。';
   } else {
     const u = (state.users || []).find(x => String(x.id) === uid);
-    hint.innerHTML = '会用账号「<b>' + esc(u ? u.username : '') + '</b>」：脚本里内置一个<b>新生成的接入密码</b>' +
-      '（该账号旧密码随之失效，已经登录的浏览器不受影响），权限按这个账号的设置走。适合长期同事。';
+    hint.innerHTML = '会用账号「<b>' + esc(u ? u.username : '') + '</b>」：' +
+      'Windows 脚本内置一个<b>新生成的接入密码</b>（该账号旧密码失效，已登录浏览器不受影响）；' +
+      '<b>统信UOS/麒麟下载的是 .desktop 图标，双击即免密直进、长期有效</b>。权限按这个账号的设置走。';
   }
 }
 $('scriptUser').addEventListener('change', renderScriptLinks);
@@ -708,6 +709,29 @@ function openUserModal(u) {
   });
 }
 $('btnAddUser').addEventListener('click', () => openUserModal(null));
+
+/* ---------------- 批量建号 ---------------- */
+$('btnAddBatch').addEventListener('click', () => {
+  const body = '<label>用户名（每行一个，或用逗号分隔）</label>' +
+    '<textarea class="input" id="bNames" rows="6" style="resize:vertical" placeholder="张三&#10;李四&#10;王五"></textarea>' +
+    '<label>统一密码（至少 6 位，所有人相同）</label><input class="input" id="bPass" type="password">' +
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:2px 12px;margin-top:10px">' +
+    permBox('bRead', '读取', true) + permBox('bUpload', '上传', true) +
+    permBox('bRename', '重命名', false) + permBox('bDelete', '删除', false) + '</div>' +
+    '<p class="sub" style="margin-top:8px">批量创建的都是<b>普通用户</b>（非管理员）。</p>';
+  showModal('批量建号', body, async () => {
+    const names = $('bNames').value.trim();
+    const password = $('bPass').value;
+    if (!names || !password) { toast('请填写用户名和密码'); return; }
+    const r = await api('/api/users', { method: 'POST', json: {
+      action: 'create_batch', names, password,
+      perm_read: $('bRead').checked, perm_upload: $('bUpload').checked,
+      perm_rename: $('bRename').checked, perm_delete: $('bDelete').checked
+    }});
+    const skipped = (r.skipped && r.skipped.length) ? '，跳过已存在 ' + r.skipped.length + ' 个' : '';
+    toast('已创建 ' + r.created.length + ' 个账号' + skipped); loadUsers();
+  });
+});
 
 /* ---------------- 访问日志 ---------------- */
 async function loadLogs() {

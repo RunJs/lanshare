@@ -8,16 +8,21 @@
 | 项 | 值 |
 |---|---|
 | 产品 | 轻享 · 局域网文件共享 |
-| 当前版本 | **v1.0.0**（2026-12-07，首个公开版本） |
+| 当前版本 | **v1.1.0**（2026-12-12，国产 Linux 接入 + 多人协作） |
 | 形态 | 单个 exe + `data/` 目录，**免安装**，删文件夹即干净 |
 | 技术栈 | Python 3.13 标准库 + 原生 HTML/JS/CSS，**零第三方依赖** |
-| 构建 | `python -m PyInstaller 轻享-v1.0.0.spec --noconfirm`（PyInstaller 6.22.3，onefile，无控制台） |
+| 构建 | `python -m PyInstaller 轻享-v1.1.0.spec --noconfirm`（PyInstaller 6.22.3，onefile，无控制台） |
 | 源码规模 | `app.py` 4106 行，191 个函数/方法；前端 3 个文件约 79 KB（含内置二维码编码器） |
-| 产物 | `轻享-v1.0.0.exe` ≈ 9.4 MB |
+| 产物 | `轻享-v1.1.0.exe` ≈ 9.4 MB |
 
 ## 1. 版本时间线
 
-对外只有一条线：**v1.0.0（2026-12-07，首个公开版本）**，见 [CHANGELOG](../CHANGELOG.md)。
+| 版本 | 日期 | 一句话 |
+|---|---|---|
+| **v1.0.0** | 2026-12-07 | 首个公开版本 |
+| **v1.1.0** | 2026-12-12 | 国产 Linux 接入（`.desktop` + 永久免密 token）+ 批量建号 + 服务异常退出日志 |
+
+详见 [CHANGELOG](../CHANGELOG.md)。
 
 开发期用过 1.0 ~ 1.3 的内部编号，**已全部停用**，仅作为过程留痕归档：
 
@@ -52,11 +57,12 @@
 | `templates/` | 前端三件套；**运行时会被释放到程序目录**，允许用户改文案 | 否 |
 | `轻享.ico` | 构建用图标（程序内另有像素算法生成托盘图标） | 否，构建需要 |
 | `version_info.txt` | exe 的版本元信息，右键属性靠它 | 否，构建需要 |
-| `轻享-v1.0.0.spec` | PyInstaller 构建脚本 | 否，构建需要 |
+| `轻享-v1.1.0.spec` | PyInstaller 构建脚本 | 否，构建需要 |
 | `停止共享.bat` | 兜底退出（托盘卡住时）：先 HTTP 优雅退出，10 秒后才强杀 | 否，spec 打包 + 用户兜底 |
 | `本机-创建入口.bat` | 在桌面生成指向 `data\share` 的快捷方式 | 否，spec 打包 |
-| `轻享-v1.0.0.exe` | 当前产物 | 可删，能重建 |
+| `轻享-v1.1.0.exe` | 当前产物 | 可删，能重建 |
 | `tests/qr_check.js` / `tests/qr_check.py` | 二维码编码器的正确性校验，改动算法后必须重跑 | 否，是唯一的算法回归防线 |
+| `tests/test_access.py` | 接入文件（.desktop）与免密 token 语义回归，零依赖 | 否 |
 | `README.md` / `CHANGELOG.md` / `PRD-*.md` / `LICENSE` | 使用说明、变更记录、需求边界、许可 | 否 |
 | `docs/` | 决策记录与内部迭代归档 | 否，是留痕主体 |
 | `.gitignore` / `.gitattributes` | 忽略构建产物与运行时数据；锁定 bat 为 CRLF | 否 |
@@ -121,12 +127,15 @@ python -m py_compile app.py && node --check templates/app.js
 # 2) 二维码算法回归（改了 app.js 的 QRMini 就必须跑）
 python tests/qr_check.py          # 需要 pip install qrcode
 
+# 2.5) 接入文件与 token 语义回归（零依赖，直接跑）
+python tests/test_access.py
+
 # 3) 打包
-python -m PyInstaller 轻享-v1.0.0.spec --noconfirm
+python -m PyInstaller 轻享-v1.1.0.spec --noconfirm
 
 # 4) 冒烟测试（新目录，避免污染开发数据）
-mkdir -p /tmp/qx && cp dist/轻享-v1.0.0.exe /tmp/qx/ && cd /tmp/qx
-LANSHARE_NO_BROWSER=1 ./轻享-v1.0.0.exe --silent &
+mkdir -p /tmp/qx && cp dist/轻享-v1.1.0.exe /tmp/qx/ && cd /tmp/qx
+LANSHARE_NO_BROWSER=1 ./轻享-v1.1.0.exe --silent &
 curl -s http://127.0.0.1:8765/api/session   # 看 version / local_admin / first_run
 curl -s http://127.0.0.1:8765/api/firewall  # 看 exact / present
 curl -s -X POST -H "Content-Type: application/json" -d '{}' http://127.0.0.1:8765/api/shutdown
@@ -146,6 +155,8 @@ curl -s -X POST -H "Content-Type: application/json" -d '{}' http://127.0.0.1:876
 8. **`python-qrcode` 默认会做"模式分段优化"**：`http://192.168...` 会被拆成 Byte(`http`) + Alphanumeric(`://192...`) 两段，矩阵与单段 Byte 实现自然不同。做逐模块比对时必须 `add_data(url, optimize=0)`。
 9. **`python-qrcode` 会给余位（remainder）也套掩码**，规范要求余位保持亮。这不会影响扫码，但会让"逐模块全等"失败；比对时要把余位单列出来。
 10. **QR 格式信息容易写反**：`setFunctionModule(x, y)` 之类 API 的第一个参数常是**列**。第一副本沿列 8 上段 + 行 8 左段，两处副本都要写（每处 15 位）——这两个错都是靠 `tests/qr_check.py` 抓出来的，肉眼完全看不出。
+11. **改动前先立可回滚基线**：v1.1.0 迭代期间，为排查 gvfs 挂载问题反复改 `send_dav_challenge`/`dav_options`，几次"改坏→回滚"，还踩了 `git safe.directory` 权限坑（跨用户目录 clone 会报 `dubious ownership`，先 `git config --global --add safe.directory <path>`）。教训：任何协议/认证类改动，先确认 `git log` 干净、`git diff` 可一键看清，再动手；宁可先提交一个"起点"也不空手改。
+12. **跨系统联调先网络后协议**：Windows 服务器 + UOS 客户端的联调里，"连接超时"与"认证报错（Message Corrupt）"两种现象混在一起，来回排查走了弯路。铁律：先 `ping`/`curl` 确认网络层通，再谈认证与协议层——"连不上"和"连上了但握手失败"是完全不同的两类问题，不要混着修。
 
 ## 8. 下一步（按性价比排序）
 
