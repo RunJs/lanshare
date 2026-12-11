@@ -272,7 +272,7 @@ $('btnCopyWelcome').addEventListener('click', async () => {
 $('btnWelcomeFw').addEventListener('click', () => $('btnFwApply').click());
 $('btnWelcomeScript').addEventListener('click', () => {
   switchTab('settings');
-  const box = $('clientScripts');
+  const box = $('scriptLongArea');
   if (box) box.scrollIntoView({ block: 'center' });
 });
 $('btnWelcomeDone').addEventListener('click', async () => {
@@ -634,45 +634,74 @@ function renderUsers() {
   renderScriptPicker();     // 账号变了，接入脚本的"发给谁"下拉跟着变
 }
 
-/* ---------------- 接入脚本：选账号 → 下载 ---------------- */
+/* ---------------- 接入：长期账号 + 临时访客 分层 ---------------- */
 function renderScriptPicker() {
-  const sel = $('scriptUser');
-  if (!sel) return;
-  const list = (state.users || []).filter(u => !u.is_admin && !u.disabled);
-  const prev = sel.value;
-  sel.innerHTML = list.map(u =>
-    '<option value="' + u.id + '">' + esc(u.username) + '</option>').join('') +
-    '<option value="temp">临时访客（24 小时后自动删除）</option>';
-  if (prev && (prev === 'temp' || list.some(u => String(u.id) === prev))) sel.value = prev;
-  else sel.value = list.length ? String(list[0].id) : 'temp';
-  renderScriptLinks();
+  renderScriptLong();   // 第一层：长期账号
+  renderScriptTemp();   // 第二层：临时访客
 }
 
-function renderScriptLinks() {
-  const sel = $('scriptUser');
-  if (!sel) return;
-  const uid = sel.value;
-  const q = uid && uid !== 'temp' ? '&uid=' + encodeURIComponent(uid) : '';
-  const ips = state.lanIps || [];
-  $('clientScripts').innerHTML = ips.length ? ips.map(ip =>
-    '<a href="/api/client-setup/windows?ip=' + encodeURIComponent(ip) + q + '" download>' +
+function _scriptLinks(ip, q) {
+  // 同一个局域网地址下，生成 Windows 与 Linux 两个下载入口
+  return '<a href="/api/client-setup/windows?ip=' + encodeURIComponent(ip) + q + '" download>' +
     '<b>Windows 一键接入</b><small>' + esc(ip) + ' · Win10/11 通用</small></a>' +
     '<a href="/api/client-setup/linux?ip=' + encodeURIComponent(ip) + q + '" download>' +
-    '<b>统信UOS / 银河麒麟</b><small>' + esc(ip) + ' · 下载 .desktop 图标，双击免密直进</small></a>'
-  ).join('') : '<p class="sub">（未检测到局域网地址，请检查网络）</p>';
-  const hint = $('scriptHint');
-  if (!hint) return;
-  if (uid === 'temp') {
-    hint.innerHTML = '临时访客：<b>24 小时后自动删除</b>，只能在共享里读取和上传，不占用户列表。' +
-      '适合"就传几个文件"的临时场合；<b>长期同事请用上面的人名</b>（永久免密、权限按账号走）。';
-  } else {
-    const u = (state.users || []).find(x => String(x.id) === uid);
-    hint.innerHTML = '会用账号「<b>' + esc(u ? u.username : '') + '</b>」：' +
-      'Windows 脚本内置一个<b>新生成的接入密码</b>（该账号旧密码失效，已登录浏览器不受影响）；' +
-      '<b>统信UOS/麒麟下载的是 .desktop 图标，双击即免密直进、长期有效</b>。权限按这个账号的设置走。';
+    '<b>统信UOS / 银河麒麟</b><small>' + esc(ip) + ' · 下载 .desktop 图标，双击免密直进</small></a>';
+}
+
+function renderScriptLong() {
+  const area = $('scriptLongArea');
+  if (!area) return;
+  const list = (state.users || []).filter(u => !u.is_admin && !u.disabled);
+  const ips = state.lanIps || [];
+
+  // 没有普通账号：引导先去建号，不空谈"选人"
+  if (!list.length) {
+    area.innerHTML =
+      '<div class="empty-hint">还没有同事账号。请先到「<b>用户管理</b>」新建账号（每人一个，密码自设），' +
+      '建好后回到这里，就能选人并下载入口文件发给他。</div>';
+    $('scriptLongHint').innerHTML = '当前还没有普通账号，先去「用户管理」建一个。';
+    return;
+  }
+
+  // 有账号：下拉选人 + 下载
+  const prev = $('scriptLongUser') ? $('scriptLongUser').value : '';
+  area.innerHTML =
+    '<div class="acc-row"><label for="scriptLongUser">用哪个账号发给他</label>' +
+    '<select id="scriptLongUser" class="input">' +
+    list.map(u => '<option value="' + u.id + '">' + esc(u.username) + '</option>').join('') +
+    '</select></div>' +
+    '<div id="clientScripts" class="script-grid">' +
+    (ips.length ? ips.map(ip => _scriptLinks(ip, '&uid=' + encodeURIComponent(prev || list[0].id))).join('') : '<p class="sub">（未检测到局域网地址，请检查网络）</p>') +
+    '</div>';
+  const sel = $('scriptLongUser');
+  if (sel) {
+    if (prev && list.some(u => String(u.id) === prev)) sel.value = prev;
+    sel.addEventListener('change', () => {
+      const uid = sel.value;
+      $('clientScripts').innerHTML = ips.length
+        ? ips.map(ip => _scriptLinks(ip, '&uid=' + encodeURIComponent(uid))).join('')
+        : '<p class="sub">（未检测到局域网地址，请检查网络）</p>';
+      renderScriptLongHint(uid);
+    });
+    renderScriptLongHint(sel.value);
   }
 }
-$('scriptUser').addEventListener('change', renderScriptLinks);
+
+function renderScriptLongHint(uid) {
+  const u = (state.users || []).find(x => String(x.id) === uid);
+  $('scriptLongHint').innerHTML = '会给账号「<b>' + esc(u ? u.username : '') + '</b>」生成入口文件：' +
+    'Windows 脚本内置一个新生成的接入密码（该账号旧密码失效，已登录浏览器不受影响）；' +
+    '<b>统信UOS/麒麟的 .desktop 双击即免密直进、长期有效</b>。权限按这个账号的设置走。';
+}
+
+function renderScriptTemp() {
+  const area = $('clientScriptsTemp');
+  if (!area) return;
+  const ips = state.lanIps || [];
+  area.innerHTML = ips.length
+    ? ips.map(ip => _scriptLinks(ip, '')).join('')
+    : '<p class="sub">（未检测到局域网地址，请检查网络）</p>';
+}
 $('userBody').addEventListener('click', e => {
   const edit = e.target.closest('[data-edit]');
   const del = e.target.closest('[data-del]');

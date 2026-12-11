@@ -225,15 +225,23 @@
         </div>
         <div class="card">
           <h3>同事怎么进共享（不用输地址，也不用输账号）</h3>
-          <p class="sub">先在「用户管理」里建好同事账号（权限按账号设置），这里选人、下载文件发过去：
-            Windows 双击一次；统信UOS/麒麟把下载的 <b>.desktop 图标</b>放进桌面、双击即免密直进（长期有效）。</p>
-          <div class="acc-row">
-            <label for="scriptUser">用哪个账号发给他</label>
-            <select id="scriptUser" class="input"></select>
-          </div>
-          <div id="clientScripts" class="script-grid"></div>
-          <p class="sub" id="scriptHint">正在读取账号列表…</p>
+          <p class="sub">给同事一个「入口文件」，他双击就能进共享。分两种情况——<b>长期同事</b>用下面的账号入口（权限、身份都跟着账号走），<b>临时访客</b>用页面底部的临时链接（一次性）。</p>
+
+          <div class="divider"></div>
+
+          <!-- 第一层：长期账号（常态、核心） -->
+          <div class="sub-label">一、长期同事（推荐，日常使用）</div>
+          <p class="sub" id="scriptLongHint">先到「用户管理」建好同事账号（每人一个，权限按账号设置），再回来这里选人、下载文件发过去。</p>
+          <div id="scriptLongArea"></div>
+
+          <div class="divider"></div>
+
+          <!-- 第二层：临时访客（少数、例外） -->
+          <div class="sub-label">二、临时访客（一次性场合）</div>
+          <p class="sub">对方只要临时传几个文件、不想建账号时用：<b>24 小时后自动失效</b>，只能读 + 上传，不占用用户列表。</p>
+          <div id="clientScriptsTemp" class="script-grid"></div>
           <p class="sub" style="margin-top:4px">统信UOS/麒麟首次双击 .desktop 若弹「是否信任此应用」，点一次「是 / 信任并启动」即可，之后双击直接进。</p>
+
           <div class="divider"></div>
           <p class="sub">手机/平板：不用装任何东西，浏览器输入下面地址登录即可（把地址长按存成书签）。</p>
           <div id="lanUnc" class="lan-urls"></div>

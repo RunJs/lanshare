@@ -134,6 +134,8 @@ kbd{display:inline-block;min-width:22px;text-align:center;padding:1px 6px;border
 .script-grid b{display:block;color:var(--primary-dark);font-size:13px;margin-bottom:2px}
 .script-grid small{color:var(--muted)}
 .divider{height:1px;background:var(--line);margin:16px 0}
+.sub-label{font-weight:600;color:var(--primary-dark);font-size:13px;margin:2px 0 6px}
+.empty-hint{padding:14px;border:1px dashed var(--line);border-radius:10px;color:var(--muted);font-size:13px;line-height:1.7;background:var(--soft)}
 .steps a{color:var(--primary)}
 .steps code{background:#f1f5f9;padding:2px 5px;border-radius:5px}
 .pager{display:flex;align-items:center;gap:12px;justify-content:flex-end;margin-top:14px;color:var(--muted);font-size:13px}
