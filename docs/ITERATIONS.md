@@ -8,12 +8,12 @@
 | 项 | 值 |
 |---|---|
 | 产品 | 轻享 · 局域网文件共享 |
-| 当前版本 | **v1.1.0**（2026-12-12，国产 Linux 接入 + 多人协作） |
+| 当前版本 | **v1.1.0**（2026-12-20 修订：界面/交互/文案优化，仅本地，未推 GitHub） |
 | 形态 | 单个 exe + `data/` 目录，**免安装**，删文件夹即干净 |
 | 技术栈 | Python 3.13 标准库 + 原生 HTML/JS/CSS，**零第三方依赖** |
 | 构建 | `python -m PyInstaller 轻享-v1.1.0.spec --noconfirm`（PyInstaller 6.22.3，onefile，无控制台） |
-| 源码规模 | `app.py` 4106 行，191 个函数/方法；前端 3 个文件约 79 KB（含内置二维码编码器） |
-| 产物 | `轻享-v1.1.0.exe` ≈ 9.4 MB |
+| 源码规模 | `app.py` 4287 行，197 个函数/方法；前端 3 个文件 2048 行 / 约 105 KB（含内置二维码编码器） |
+| 产物 | 项目根目录 `轻享-v1.1.0.exe` ≈ 9.0 MB（9,479,310 字节，md5 `f48b3098…`） |
 
 ## 1. 版本时间线
 
@@ -21,6 +21,7 @@
 |---|---|---|
 | **v1.0.0** | 2026-12-07 | 首个公开版本 |
 | **v1.1.0** | 2026-12-12 | 国产 Linux 接入（`.desktop` + 永久免密 token）+ 批量建号 + 服务异常退出日志 |
+| **v1.1.0 修订** | 2026-12-20 | 界面与交互优化（提案 P0/P1 落地）、模板版本戳修复、用户文案校对（仅本地，未推 GitHub） |
 
 详见 [CHANGELOG](../CHANGELOG.md)。
 
@@ -64,7 +65,10 @@
 | `tests/qr_check.js` / `tests/qr_check.py` | 二维码编码器的正确性校验，改动算法后必须重跑 | 否，是唯一的算法回归防线 |
 | `tests/test_access.py` | 接入文件（.desktop）与免密 token 语义回归，零依赖 | 否 |
 | `README.md` / `CHANGELOG.md` / `PRD-*.md` / `LICENSE` | 使用说明、变更记录、需求边界、许可 | 否 |
-| `docs/` | 决策记录与内部迭代归档 | 否，是留痕主体 |
+| `docs/` | 决策记录、内部迭代归档、本轮提案与交接文档 | 否，是留痕主体 |
+| `docs/优化提案-2026-12-20/` | 本轮界面优化提案（预览 HTML、预览图、实施说明） | 否，留痕 |
+| `docs/交接-2026-12-20.md` | 本轮成果、决策与待办交接（**接手先看**） | 否 |
+| `push-to-github.bat` | 推送到 GitHub 的辅助脚本（GBK+CRLF，已移入 LanShare 并修正路径） | 可删 |
 | `.gitignore` / `.gitattributes` | 忽略构建产物与运行时数据；锁定 bat 为 CRLF | 否 |
 
 **不进版本库、随时可删**：`build/` `dist/` `__pycache__/` `data/`（运行时生成）。
@@ -102,21 +106,29 @@
 
 版本号统一为 **v1.0.0**（首个公开版本）后，git 历史被压成**一个初始提交**，旧的 `v1.0.0` / `v1.1.0` 两个 tag 已删除——否则对外会看到"版本号倒退"的怪历史。
 
-完整旧历史（8 个提交 + 2 个 tag，含开发期每一步）并未丢弃，备份在项目外：
+完整旧历史（8 个提交 + 2 个 tag，含开发期每一步）并未丢弃，备份已随文档归档到项目内：
 
 ```
-E://workbuddytemp//AIDraft//LanShare-历史备份-20261207.bundle   （159 KB）
+E:/workbuddytemp/AIDraft/LanShare/docs/archive/LanShare-历史备份-20261207.bundle   （159 KB）
 ```
 
 恢复方式：
 
 ```bash
-git clone "E:/workbuddytemp/AIDraft/LanShare-历史备份-20261207.bundle" LanShare-history
+git clone "E:/workbuddytemp/AIDraft/LanShare/docs/archive/LanShare-历史备份-20261207.bundle" LanShare-history
 ```
 
 迭代留痕的正文仍在 `docs/archive/CHANGELOG-内部迭代-2026.md` 与本文档，不依赖 git 历史。
 
 **历史版本 exe 全部不再留二进制**：`v1.0.0`、`v1.1.0` 两个 git tag 都在，源码 + spec 可完整重建，二进制没有额外信息量。
+
+### 2026-12-20 清理（交接前）
+
+- `D:\lvsebianxie\人工测试\` 已清空（先打包备份为 `D:\lvsebianxie\人工测试-清空备份-20261220.zip`，原内容进回收站；目录本身保留为空）
+- `dist\` 原有 9 个 exe → 只保留 2026-12-20 20:28 最新构建，复制到项目根目录 `轻享-v1.1.0.exe`（旧根 exe 进回收站）；`build\`、`__pycache__\`、`data\`（开发期残留）、`templates\.version` 一并回收
+- 根目录散落轻享文档归入本项目：`LanShare-优化提案\` → `docs/优化提案-2026-12-20\`；校对表/文本对照/原型 HTML → `docs/archive\`；历史 bundle → `docs/archive\`；`push-to-github.bat` → 项目根目录（已把 `%~dp0LanShare` 改为 `%~dp0`）
+- 根目录中与轻享无关的遗留项（任务栏修复、IME 备份、生成图等 10 项）经用户确认后移入回收站；`.workbuddy`（项目记忆）与 `.slidep` 保留
+- 清理后 `E:\workbuddytemp\AIDraft\` 仅余 `LanShare\`、`.workbuddy\`、`.slidep\`
 
 ## 6. 重建与发布
 
@@ -158,8 +170,17 @@ curl -s -X POST -H "Content-Type: application/json" -d '{}' http://127.0.0.1:876
 11. **改动前先立可回滚基线**：v1.1.0 迭代期间，为排查 gvfs 挂载问题反复改 `send_dav_challenge`/`dav_options`，几次"改坏→回滚"，还踩了 `git safe.directory` 权限坑（跨用户目录 clone 会报 `dubious ownership`，先 `git config --global --add safe.directory <path>`）。教训：任何协议/认证类改动，先确认 `git log` 干净、`git diff` 可一键看清，再动手；宁可先提交一个"起点"也不空手改。
 12. **跨系统联调先网络后协议**：Windows 服务器 + UOS 客户端的联调里，"连接超时"与"认证报错（Message Corrupt）"两种现象混在一起，来回排查走了弯路。铁律：先 `ping`/`curl` 确认网络层通，再谈认证与协议层——"连不上"和"连上了但握手失败"是完全不同的两类问题，不要混着修。
 
+13. **模板版本戳曾只比版本号**：改了模板不升版本号时旧模板不会被覆盖，新界面永远不生效（换了 exe 也没用）。现使用 `版本|内置模板hash|磁盘基线hash` 三段戳（`app.py:_sync_templates`），内容变了就自动同步；用户手工改过的模板会被识别并保留。
+14. **改文案要同时看 `app.js`**：`welcomePwTip`、`welcomeFwHint`、`fwHint`、`scriptLongHint`、`autoHint`/`btnAuto` 等 HTML 默认文字会被 JS 运行时覆盖；只改 HTML 看不到效果。
+15. **浏览器可视化编辑器导出的 HTML 会注入脏标记**：每个标签多出 `data-page-node-id` / `data-pnid-children`，并重排 `required=""`、自闭合标签与换行；还会带入 U+200B 零宽空格。同步用户改动前必须先清洗再比对，不要整文件覆盖。
+16. **GET/POST 路由位置不能放错**：`/api/browse-dirs` 曾误放进 `_post()` 导致 404；后又误插进 `check_csrf()` 函数体（引用未定义 r）。GET 路由放 `_get()` 的 404 之前，POST 放 `_post()`；`check_csrf()` 必须保持干净。
+17. **拖拽上传要挂 document 级并 preventDefault**：只绑表格区时，有文件后表格变矮，拖出去浏览器会直接打开 PDF；document/window 级 `dragover`/`drop` 也要拦。
+18. **测试注意环境代理**：本工具链里 `HTTP_PROXY` 存在时 Python 访问 `192.168.x` 会走代理返回 502；用 `urllib.request.ProxyHandler({})` / `NO_PROXY="*"` 绕开。
+
 ## 8. 下一步（按性价比排序）
 
-1. **代码签名**：真要发给外部电脑再做，SignPath 开源项目可免费。
-2. 日志按天切分（现在是 2 MB 轮转 1 份）。
-3. 移动端顶部常驻条：「当前共享 D:\项目 · 27 个文件」，减少共享错目录这类事故。
+1. **`app.js` 硬编码文案待改**（用户已知，待发截图）：`welcomePwTip`、`welcomeFwHint`、`fwHint`、`scriptLongHint`、`autoHint`/`btnAuto`。
+2. **GitHub 推送待用户确认**：本地已 commit，未 push；`push-to-github.bat` 已移入项目根目录。
+3. **代码签名**：真要发给外部电脑再做，SignPath 开源项目可免费。
+4. 日志按天切分（现在是 2 MB 轮转 1 份）。
+5. 移动端顶部常驻条：「当前共享 D:\项目 · 27 个文件」，减少共享错目录这类事故。

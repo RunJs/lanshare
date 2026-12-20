@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>轻享 · 界面调整提案预览</title>
+
+<!-- ============================================================
+     第一部分：项目真实 style.css（原样内联，保证界面 1:1 还原）
+     ============================================================ -->
+<style>
+:root {
+  --primary: #2563eb; --primary-600: #1d4ed8; --primary-50: #eff6ff;
+  --green: #16a34a; --green-50: #f0fdf4; --red: #dc2626; --red-50: #fef2f2;
+  --amber: #d97706; --amber-50: #fffbeb;
+  --text-900: #111827; --text-700: #374151; --text-500: #6b7280; --text-400: #9ca3af;
+  --border: #e5e7eb; --border-light: #f1f5f9; --bg: #f8fafc; --card: #ffffff;
+  --shadow-sm: 0 1px 2px rgba(0,0,0,.05); --shadow: 0 1px 3px rgba(0,0,0,.08);
+  --radius-lg: 12px; --radius: 8px; --radius-sm: 6px;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+html,body { height:100%; }
+body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;
+  background:var(--bg); color:var(--text-900); font-size:14px; line-height:1.5; -webkit-font-smoothing:antialiased; }
+.hidden { display:none !important; }
+button,input,select { font:inherit; }
+code { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+.login-page{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;
+  background:radial-gradient(circle at 20% 15%,#e0ecff 0,transparent 42%),radial-gradient(circle at 85% 80%,#e8f5ee 0,transparent 40%),var(--bg)}
+.login-card{width:100%;max-width:400px;background:var(--card);border:1px solid var(--border);border-radius:18px;
+  padding:34px 32px;box-shadow:var(--shadow);text-align:center}
+.login-logo,.brand-mark{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;
+  border-radius:12px;background:linear-gradient(135deg,#3b82f6,var(--primary));color:#fff;font-weight:700;font-size:20px}
+.login-card h1{margin:14px 0 4px;font-size:22px}
+.ver{font-size:12px;color:var(--text-500);font-weight:500;margin-left:4px}
+.login-sub{margin:0 0 22px;color:var(--text-500);font-size:13px}
+.login-card form{text-align:left}
+.login-card label,.card label{display:block;margin:12px 0 6px;font-size:13px;color:var(--text-500)}
+.login-card input,.input{width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius);background:#fff;color:var(--text-900);outline:none}
+.login-card input:focus,.input:focus{border-color:#93b4fb;box-shadow:0 0 0 3px rgba(37,99,235,.1)}
+.error-text{color:var(--red);min-height:18px;font-size:13px;margin:8px 0 0;text-align:left}
+.login-tip{font-size:12px;color:var(--text-500);margin:14px 0 0;text-align:center}
+.login-tip.warn{margin-top:8px;color:#b45309;background:var(--amber-50);border:1px solid #fde68a;border-radius:var(--radius-sm);padding:6px 8px;line-height:1.6}
+.warn-text{color:#b45309;background:var(--amber-50);border-left:3px solid #f59e0b;padding:6px 10px;border-radius:4px}
+.topbar{height:56px;background:var(--card);border-bottom:1px solid var(--border);display:flex;align-items:center;
+  justify-content:space-between;padding:0 24px;position:sticky;top:0;z-index:20}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:16px}
+.brand-mark{width:32px;height:32px;font-size:16px;border-radius:8px}
+.top-actions{display:flex;align-items:center;gap:10px}
+.user-chip{display:flex;align-items:center;gap:8px;padding:6px 14px;border:1px solid var(--border);
+  border-radius:999px;font-size:13px;color:var(--text-700);cursor:pointer;transition:border-color .15s}
+.user-chip:hover{border-color:var(--primary)}
+.user-chip .avatar{width:22px;height:22px;border-radius:50%;background:var(--primary-50);color:var(--primary);
+  display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:600}
+.user-chip .tag{color:var(--text-400)}
+.user-chip .name{font-weight:600;color:var(--text-900)}
+.layout{display:flex;min-height:calc(100vh - 56px)}
+.sidebar{width:200px;flex:0 0 200px;background:var(--card);border-right:1px solid var(--border);
+  display:flex;flex-direction:column;padding:16px 12px}
+.side-label{font-size:11px;color:var(--text-400);padding:0 12px 8px;text-transform:uppercase;letter-spacing:.5px}
+.nav-item{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;color:var(--text-500);
+  padding:9px 12px;border-radius:var(--radius);cursor:pointer;text-align:left;font-size:14px;
+  position:relative;transition:background .15s,color .15s}
+.nav-item:hover{background:var(--border-light);color:var(--text-700)}
+.nav-item.active{background:var(--primary-50);color:var(--primary);font-weight:600}
+.nav-item.active::before{content:"";position:absolute;left:-12px;top:8px;bottom:8px;width:3px;background:var(--primary);border-radius:0 3px 3px 0}
+.nav-ico{width:18px;height:18px;opacity:.85;flex:none}
+.side-foot{margin-top:auto;padding-top:16px;border-top:1px solid var(--border-light)}
+.side-foot .side-label{padding:0 4px 6px}
+.side-foot code{display:block;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;
+  color:var(--text-700);background:var(--bg);padding:6px 10px;border-radius:var(--radius-sm);margin-bottom:8px;word-break:break-all}
+.main{flex:1;min-width:0;padding:24px;max-width:920px;margin:0 auto;width:100%}
+.tab-panel{width:100%}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);background:var(--card);
+  color:var(--text-700);padding:8px 16px;border-radius:var(--radius);cursor:pointer;white-space:nowrap;
+  font-size:13px;font-weight:500;transition:all .15s}
+.btn:hover{border-color:var(--primary);color:var(--primary)}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+.btn.primary:hover{background:var(--primary-600);color:#fff}
+.btn.danger{color:var(--red)}
+.btn.danger:hover{background:var(--red-50);border-color:var(--red);color:var(--red)}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--text-500)}
+.btn.ghost:hover{color:var(--text-700)}
+.btn.tiny{padding:5px 10px;font-size:12px}
+.btn.block{width:100%;margin-top:18px;padding:11px;justify-content:center}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:18px;flex-wrap:wrap}
+.page-head h2{margin:0;font-size:20px;font-weight:600}
+.page-head .sub{margin:4px 0 0;color:var(--text-500);font-size:13px}
+.sub{color:var(--text-500);font-size:13px}
+.head-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.head-actions .input{width:auto;min-width:190px}
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.selected-hint{color:var(--text-500);font-size:13px;margin-left:4px}
+.crumb{margin-top:6px;font-size:13px;color:var(--text-400)}
+.crumb a{color:var(--primary);cursor:pointer;text-decoration:none}
+.crumb a:hover{text-decoration:underline}
+.crumb span{margin:0 5px;color:#cbd5e1}
+.dropzone{border:1.5px dashed var(--border);border-radius:var(--radius);background:var(--card);
+  padding:20px;text-align:center;color:var(--text-400);font-size:13px;margin-bottom:16px;transition:all .15s}
+.dropzone.drag{border-color:var(--primary);color:var(--primary);background:var(--primary-50)}
+.progress-wrap{height:6px;background:#e5e7eb;border-radius:6px;margin-top:10px;overflow:hidden}
+.progress-bar{height:100%;width:0;background:var(--primary);transition:width .15s}
+.progress-label{display:block;margin-top:6px;font-size:12px;color:var(--text-500);word-break:break-all}
+.table-wrap{background:var(--card);border:1px solid var(--border);border-radius:var(--radius-lg);overflow:hidden;box-shadow:var(--shadow-sm)}
+.data-table{width:100%;border-collapse:collapse;font-size:13px}
+.data-table th,.data-table td{padding:11px 16px;text-align:left;border-bottom:1px solid var(--border-light)}
+.data-table th{background:var(--bg);color:var(--text-500);font-weight:500;font-size:12px;white-space:nowrap}
+.data-table tbody tr:last-child td{border-bottom:0}
+.data-table tbody tr:hover{background:#fafcff}
+.col-check{width:38px} .col-size{width:100px;color:var(--text-500)} .col-time{width:140px;color:var(--text-500)}
+.col-ops{width:150px;white-space:nowrap}
+.file-name{display:flex;align-items:center;gap:9px;cursor:pointer}
+.file-name:hover{color:var(--primary)}
+.file-ico{font-size:17px}
+.row-btn{border:0;background:transparent;color:var(--primary);cursor:pointer;padding:3px 7px;font-size:12px;border-radius:6px}
+.row-btn:hover{background:var(--primary-50)}
+.row-btn.del{color:var(--red)}
+.row-btn.del:hover{background:var(--red-50)}
+.empty{padding:40px;text-align:center;color:var(--text-500)}
+.tag{display:inline-block;padding:2px 8px;border-radius:var(--radius-sm);background:var(--border-light);
+  color:var(--text-700);font-size:11px;margin:1px 3px 1px 0;line-height:1.6}
+.tag.on{background:var(--green-50);color:var(--green)}
+.tag.muted{background:var(--border-light);color:var(--text-500)}
+.modal{position:fixed;inset:0;background:rgba(15,23,42,.38);display:flex;align-items:center;justify-content:center;z-index:50;padding:18px}
+.modal-card{background:var(--card);border-radius:14px;padding:22px;width:100%;max-width:430px;box-shadow:0 20px 60px rgba(0,0,0,.18)}
+.modal-card h3{margin:0 0 12px;font-size:17px;font-weight:600}
+.modal-card label{display:block;margin:10px 0 5px;font-size:13px;color:var(--text-500)}
+.modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+.check-line{display:flex;align-items:center;gap:8px}
+.check-line input{width:auto}
+.toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#111827;color:#fff;
+  padding:10px 18px;border-radius:var(--radius);z-index:80;box-shadow:0 8px 30px rgba(0,0,0,.2);font-size:13px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius-lg);padding:20px 24px;margin-bottom:20px;box-shadow:var(--shadow-sm)}
+.card h3{margin:0 0 8px;font-size:16px;font-weight:600}
+.card-actions{margin-top:18px}
+.tag-opt{margin-left:8px;font-size:11px;font-weight:400;color:var(--text-500);background:var(--border-light);
+  border:1px solid var(--border);border-radius:10px;padding:1px 8px;vertical-align:2px}
+.steps{margin:12px 0 6px 20px;padding:0;font-size:13px;line-height:1.9}
+.steps li{margin-bottom:8px}
+.cmd-line{display:flex;align-items:center;gap:8px;margin-top:6px}
+.steps code,.cmd-line code{background:var(--border-light);border:1px solid var(--border);border-radius:5px;padding:2px 7px;font-size:12.5px;color:var(--text-900)}
+kbd{display:inline-block;min-width:22px;text-align:center;padding:1px 6px;border:1px solid #d1d5db;border-bottom-width:2px;border-radius:4px;background:#fff;font-size:12px;font-family:inherit;color:var(--text-700)}
+.tip-line{background:var(--amber-50);border-left:3px solid #f59e0b;padding:6px 10px;border-radius:4px;margin-top:10px}
+.lan-urls{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+.lan-urls code{background:var(--border-light);padding:9px 12px;border-radius:var(--radius);word-break:break-all}
+.addr-label{margin:14px 0 0;font-size:13px;font-weight:600;color:var(--text-700)}
+.script-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:14px 0}
+.script-grid a{display:block;padding:12px;border:1px solid var(--border);border-radius:10px;text-decoration:none;
+  color:var(--text-900);background:#fafcff;line-height:1.45}
+.script-grid a:hover{border-color:var(--primary);background:var(--primary-50)}
+.script-grid b{display:block;color:var(--primary-600);font-size:13px;margin-bottom:2px}
+.script-grid small{color:var(--text-500)}
+.divider{height:1px;background:var(--border);margin:16px 0}
+.sub-label{font-weight:600;color:var(--primary-600);font-size:13px;margin:2px 0 6px}
+.empty-hint{padding:14px;border:1px dashed var(--border);border-radius:10px;color:var(--text-500);font-size:13px;line-height:1.7;background:var(--primary-50)}
+.steps-num{list-style:none;counter-reset:step;margin:14px 0 4px;padding:0;display:flex;flex-direction:column;gap:9px}
+.steps-num li{counter-increment:step;display:flex;align-items:center;gap:10px;font-size:13px;color:var(--text-700)}
+.steps-num li::before{content:counter(step);flex:none;width:22px;height:22px;border-radius:50%;
+  background:var(--primary-50);color:var(--primary-600);font-weight:600;font-size:12px;
+  display:inline-flex;align-items:center;justify-content:center;border:1px solid #dbeafe}
+.steps-num li b{color:var(--text-900)}
+.steps a{color:var(--primary)}
+.steps code{background:var(--border-light);padding:2px 5px;border-radius:5px}
+.pager{display:flex;align-items:center;gap:12px;justify-content:flex-end;margin-top:14px;color:var(--text-500);font-size:13px}
+.status-ok{color:var(--green)} .status-bad{color:var(--red)}
+@media(max-width:760px){
+  .topbar{padding:0 14px;height:56px}.brand{font-size:14px}
+  .layout{display:block}.sidebar{width:100%;flex:none;border-right:0;border-bottom:1px solid var(--border);
+    flex-direction:row;overflow-x:auto;padding:8px;gap:4px;position:sticky;top:56px;z-index:15}
+  .side-label,.side-foot{display:none}.nav-item{width:auto;white-space:nowrap;padding:8px 11px;font-size:13px}
+  .nav-item.active::before{display:none}
+  .main{padding:16px 12px 30px}
+  .toolbar .btn{flex:1 1 auto}
+  .data-table th,.data-table td{padding:9px 8px;font-size:12px}
+  .col-size,.col-time{display:none}
+  .head-actions .input{min-width:0;width:100%}
+  .user-chip .tag,.user-chip .name{display:none}
+}
+.auto-row{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:14px 0 8px;flex-wrap:wrap}
+.auto-state{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;color:var(--text-500)}
+.auto-state::before{content:"";width:8px;height:8px;border-radius:50%;background:#cbd5e1;flex:none}
+.auto-state.on{color:var(--green)}
+.auto-state.on::before{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.16)}
+.input-row{display:flex;gap:8px;align-items:center}
+.input-row .input{flex:1 1 auto;min-width:0}
+.input-row .btn{flex:0 0 auto;white-space:nowrap}
+.hist{margin-top:10px}
+.hist-title{margin:0 0 6px}
+.hist-item{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;
+  border:1px solid var(--border);background:var(--card);border-radius:var(--radius);padding:8px 10px;margin-bottom:6px;
+  cursor:pointer;font:inherit;color:var(--text-900);text-align:left}
+.hist-item:hover{border-color:#cbd5e1;background:#f8fafc}
+.hist-path{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hist-ts{font-size:11px;color:var(--text-500);white-space:nowrap}
+.path-box{display:block;background:#f8fafc;border:1px solid var(--border);border-radius:var(--radius);
+  padding:8px 10px;margin:6px 0 10px;font-size:12.5px;word-break:break-all;color:var(--text-900)}
+.fold{margin-top:14px;border-top:1px dashed var(--border);padding-top:12px}
+.fold summary{cursor:pointer;font-size:13px;color:var(--primary);list-style:none;display:inline-flex;align-items:center;gap:6px;user-select:none}
+.fold summary::-webkit-details-marker{display:none}
+.fold summary::before{content:"▸";transition:transform .15s}
+.fold[open] summary::before{transform:rotate(90deg)}
+.fold .steps{margin-top:10px}
+.hint-list{margin:10px 0 0;padding-left:20px;font-size:13px;color:var(--text-700);line-height:1.85}
+.hint-list li{margin-bottom:6px}
+.hint-list code,.hint-list b{color:var(--text-900);font-weight:600}
+.welcome-card{border-color:#bfdbfe;background:linear-gradient(180deg,#f7fbff,#fff)}
+.share-head{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+.share-head h3{margin:0}
+.share-sub{margin-bottom:16px}
+.status-tag{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:500;color:var(--green);
+  background:var(--green-50);border:1px solid #bbf7d0;padding:2px 10px;border-radius:999px}
+.status-tag .dot{width:6px;height:6px;border-radius:50%;background:var(--green)}
+.qr-row{display:flex;align-items:center;gap:16px;background:var(--bg);border:1px solid var(--border-light);
+  border-radius:var(--radius);padding:14px 16px;margin-bottom:14px}
+.qr-text .qr-link{font-weight:600;color:var(--primary);font-size:14px;margin-bottom:3px}
+.qr-text .qr-hint{color:var(--text-500);font-size:12px}
+.url-bar{display:flex;align-items:center;gap:8px;background:var(--primary-50);border:1px solid #bfdbfe;
+  border-radius:var(--radius);padding:9px 12px;margin-bottom:16px}
+.url-bar .url{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;color:var(--primary);flex:1;word-break:break-all}
+.url-bar .copy-icon{color:var(--primary);cursor:pointer;flex-shrink:0}
+.welcome-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.share-note{color:var(--text-400);font-size:12px;margin-top:12px}
+.qr-canvas{background:#fff;border:1px solid var(--border);border-radius:var(--radius-sm);padding:6px;
+  image-rendering:pixelated;display:block;flex-shrink:0}
+.qr-box{display:flex;align-items:center;gap:14px;margin:14px 0 4px;padding:12px;
+  border:1px dashed var(--border);border-radius:var(--radius-lg);background:#fafbfd}
+.qr-text b{display:block;font-size:13px;margin-bottom:2px}
+.qr-text .sub{margin:0}
+@media(max-width:760px){.qr-box,.qr-row{flex-direction:column;align-items:flex-start}}
+.acc-row{display:flex;align-items:center;gap:10px;margin:14px 0 4px;flex-wrap:wrap}
+.acc-row label{margin:0;white-space:nowrap}
+.acc-row .input{flex:1 1 240px;min-width:0;max-width:340px;padding:8px 10px}
+</style>
+
+<!-- ============================================================
+     第二部分：预览工具外壳 + 提案新增样式（实施时按需加入项目）
+     ============================================================ -->
+<style>
+body.pv-body{background:#0f172a;}
+.pv-top{position:sticky;top:0;z-index:999;background:#0f172a;color:#e2e8f0;padding:14px 22px 0;border-bottom:1px solid #1e293b}
+.pv-top h1{font-size:16px;margin:0 0 3px;font-weight:650;color:#f8fafc}
+.pv-top p{font-size:12px;color:#94a3b8;margin:0 0 12px}
+.pv-tabs{display:flex;gap:4px;flex-wrap:wrap}
+.pv-tab{border:0;background:transparent;color:#94a3b8;padding:9px 14px;border-radius:8px 8px 0 0;cursor:pointer;font-size:13px;font-weight:500}
+.pv-tab:hover{color:#e2e8f0;background:#1e293b}
+.pv-tab.active{color:#fff;background:#f8fafc;color:#0f172a}
+.pv-tools{display:flex;align-items:center;gap:10px;margin-left:auto;padding-bottom:8px}
+.pv-toggle{display:inline-flex;background:#1e293b;border-radius:8px;padding:3px}
+.pv-toggle button{border:0;background:transparent;color:#94a3b8;padding:6px 12px;border-radius:6px;cursor:pointer;font-size:12px}
+.pv-toggle button.active{background:#334155;color:#fff}
+.pv-legend{font-size:11px;color:#64748b}
+.pv-legend b{color:#4ade80;font-weight:600}
+
+.pv-main{max-width:1480px;margin:0 auto;padding:26px 22px 80px}
+.pv-scenario{display:none}
+.pv-scenario.active{display:block;animation:pvIn .25s ease}
+@keyframes pvIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.pv-sc-head{display:flex;align-items:baseline;gap:12px;margin:0 0 4px;color:#e2e8f0}
+.pv-sc-head .num{font-size:12px;color:#38bdf8;font-weight:700;letter-spacing:.05em}
+.pv-sc-head h2{font-size:20px;font-weight:650;margin:0;color:#f8fafc}
+.pv-sc-desc{color:#94a3b8;font-size:13px;margin:0 0 20px;max-width:900px}
+.pv-pair{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
+@media(max-width:1100px){.pv-pair{grid-template-columns:1fr}}
+.pv-col{min-width:0}
+.pv-col-title{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;margin-bottom:9px;letter-spacing:.03em}
+.pv-col.before .pv-col-title{color:#94a3b8}
+.pv-col.after .pv-col-title{color:#4ade80}
+.pv-col-title .dot{width:7px;height:7px;border-radius:50%;background:currentColor}
+.pv-col-title .tagline{font-weight:400;color:#64748b}
+.pv-only-after .pv-col.before{display:none}
+.pv-only-after .pv-pair{grid-template-columns:1fr}
+.pv-frame{background:var(--bg);border:1px solid #334155;border-radius:14px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.pv-col.after .pv-frame{border-color:#166534;box-shadow:0 10px 30px rgba(0,0,0,.25),0 0 0 1px rgba(74,222,128,.15)}
+.pv-frame-inner{padding:14px}
+.pv-frame-inner.tight{padding:0}
+.pv-note{margin-top:12px;background:#111c2e;border:1px solid #1e293b;border-radius:10px;padding:12px 14px;color:#cbd5e1;font-size:12.5px;line-height:1.75}
+.pv-note b{color:#fff}
+.pv-note .k{display:inline-block;background:#052e16;color:#4ade80;border:1px solid #166534;border-radius:5px;padding:0 6px;font-size:11px;margin-right:6px}
+.pv-note .cost{color:#7dd3fc}
+.pv-badge{display:inline-block;position:absolute;top:8px;right:8px;background:#16a34a;color:#fff;font-size:10px;font-weight:700;
+  padding:2px 7px;border-radius:999px;letter-spacing:.05em;z-index:2;box-shadow:0 2px 6px rgba(0,0,0,.2)}
+.pv-rel{position:relative}
+.pv-hl{position:relative;border:1.5px dashed #22c55e !important;border-radius:8px}
+.pv-hl::after{content:"改";position:absolute;top:-9px;left:10px;background:#16a34a;color:#fff;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px}
+.pv-hl2{position:relative;border:1.5px dashed #38bdf8 !important;border-radius:8px}
+.pv-hl2::after{content:"细节";position:absolute;top:-9px;left:10px;background:#0284c7;color:#fff;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px}
+.pv-phone{width:390px;max-width:100%;margin:0 auto;border:8px solid #1e293b;border-radius:28px;overflow:hidden;background:var(--bg)}
+.pv-bottom-nav{display:flex;justify-content:space-between;gap:12px;margin-top:28px;padding-top:18px;border-top:1px solid #1e293b}
+.pv-bottom-nav button{border:1px solid #334155;background:#1e293b;color:#e2e8f0;padding:9px 16px;border-radius:8px;cursor:pointer;font-size:13px}
+.pv-bottom-nav button:hover:not(:disabled){background:#334155}
+.pv-bottom-nav button:disabled{opacity:.35;cursor:default}
+.pv-bottom-nav .idx{color:#64748b;font-size:12px;align-self:center}
+
+/* ===== 提案新增样式（真正要加进 style.css 的部分，量很小） ===== */
+.wc-step{display:flex;gap:12px;align-items:flex-start;margin-bottom:14px}
+.wc-step-no{flex:none;width:22px;height:22px;border-radius:50%;background:var(--primary);color:#fff;font-size:12px;font-weight:600;
+  display:flex;align-items:center;justify-content:center;margin-top:1px}
+.wc-step-body{flex:1;min-width:0}
+.wc-step-body .qr-row{margin-bottom:10px}
+.pw-box{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #bfdbfe;border-radius:var(--radius);padding:10px 12px}
+.pw-box .pw-label{font-size:12px;color:var(--text-500);flex:none}
+.pw-box .pw-val{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:15px;font-weight:600;color:var(--text-900);letter-spacing:1px;flex:1}
+.pw-box .pw-copy{border:0;background:var(--primary-50);color:var(--primary);border-radius:6px;padding:5px 9px;font-size:12px;cursor:pointer;white-space:nowrap}
+.pw-tip{font-size:12px;color:var(--text-500);margin-top:6px;line-height:1.6}
+.root-badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--primary-600);background:var(--primary-50);
+  border:1px solid #bfdbfe;border-radius:999px;padding:3px 10px;margin-bottom:7px}
+.root-badge .sep{color:#93c5fd}
+.empty-cta{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:16px}
+.perm-off{opacity:.45;cursor:not-allowed !important}
+.perm-off:hover{border-color:var(--border) !important;color:var(--text-700) !important}
+.sb-status{background:linear-gradient(135deg,#f0fdf4,#fff);border:1px solid #bbf7d0;border-radius:10px;padding:10px 12px;margin-bottom:10px}
+.sb-status .row1{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--green);font-weight:600}
+.sb-status .row1 .dot{width:7px;height:7px;border-radius:50%;background:var(--green)}
+.sb-status code{display:block;font-size:11.5px;color:var(--primary);background:var(--primary-50);padding:5px 7px;border-radius:5px;margin:7px 0;word-break:break-all}
+.sb-status .row2{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11.5px;color:var(--text-500)}
+.sb-status .row2 button{border:0;background:transparent;color:var(--primary);font-size:11.5px;cursor:pointer;padding:2px 0}
+.pv-toast-demo{position:relative;height:70px;background:#0f172a;border-radius:10px;overflow:hidden}
+.pv-toast-demo .toast{position:absolute;left:50%;bottom:14px}
+</style>
+</head>
+<body class="pv-body">
+
+<div class="pv-top">
+  <h1>轻享 · 界面调整提案预览</h1>
+  <p>左列 = 现状（取自真实代码）　·　右列 = 建议　·　绿色虚框 <span class="pv-legend"><b>改</b></span> 标出改动点　·　本页完全离线，双击即可打开</p>
+  <div class="pv-tabs" id="pvTabs">
+    <button class="pv-tab active" data-sc="welcome">① 首启引导</button>
+    <button class="pv-tab" data-sc="files">② 文件页 / 共享根</button>
+    <button class="pv-tab" data-sc="empty">③ 空目录引导</button>
+    <button class="pv-tab" data-sc="perm">④ 权限与危险操作</button>
+    <button class="pv-tab" data-sc="settings">⑤ 设置页信息架构</button>
+    <button class="pv-tab" data-sc="mobile">⑥ 手机端 / 常驻状态条</button>
+    <div class="pv-tools">
+      <div class="pv-toggle" id="pvToggle">
+        <button class="active" data-mode="compare">对比</button>
+        <button data-mode="after">仅看调整后</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<main class="pv-main" id="pvMain">
+
+<!-- ============ 1. 首启引导 ============ -->
+<section class="pv-scenario active" data-sc="welcome">
+  <div class="pv-sc-head"><span class="num">P0 · ①</span><h2>首启卡片：把密码放到用户眼前</h2></div>
+  <p class="pv-sc-desc">用户扫码进登录页第一件事就是输密码，但现状卡片里没有密码，要去设置页或 data 文件夹找。建议改成「扫码 → 输密码」两步，密码可一键复制，且仅当仍是初始密码时明文显示。</p>
+  <div class="pv-pair">
+    <div class="pv-col before">
+      <div class="pv-col-title"><span class="dot"></span>现状 <span class="tagline">app.js renderWelcome() 无密码</span></div>
+      <div class="pv-frame"><div class="pv-frame-inner">
+        <section class="card welcome-card">
+          <div class="share-head"><h3>分享已就绪</h3><span class="status-tag"><span class="dot"></span>服务运行中</span></div>
+          <p class="sub share-sub">手机扫码或直接访问即可进入，本机打开不用密码。</p>
+          <div class="qr-row">
+            <canvas class="qr-canvas" data-qr width="80" height="80"></canvas>
+            <div class="qr-text"><div class="qr-link">扫码用手机打开</div><div class="qr-hint">或点击复制本页地址</div></div>
+          </div>
+          <div class="url-bar"><span class="url">http://192.168.1.23:8765/</span><span class="copy-icon">⧉</span></div>
+          <div class="welcome-actions">
+            <button class="btn primary">让同事都连上（放行防火墙）</button>
+            <button class="btn">知道了</button>
+          </div>
+          <p class="sub share-note">防火墙已放行，手机和同事可以直接连了。</p>
+        </section>
+      </div></div>
+      <div class="pv-note"><b>断点：</b>密码在哪？用户只能去设置页翻、或去程序目录找 <code>data\初始密码.txt</code>。3 分钟上手在这里断掉。</div>
+    </div>
+    <div class="pv-col after">
+      <div class="pv-col-title"><span class="dot"></span>建议 <span class="tagline">两步引导，密码可复制</span></div>
+      <div class="pv-rel"><span class="pv-badge">提案</span>
+      <div class="pv-frame"><div class="pv-frame-inner">
+        <section class="card welcome-card">
+          <div class="share-head"><h3>分享已就绪</h3><span class="status-tag"><span class="dot"></span>服务运行中</span></div>
+          <p class="sub share-sub">两步，让同事连上：</p>
+
+          <div class="wc-step">
+            <div class="wc-step-no">1</div>
+            <div class="wc-step-body">
+              <div class="qr-row pv-hl">
+                <canvas class="qr-canvas" data-qr width="80" height="80"></canvas>
+                <div class="qr-text"><div class="qr-link">手机扫码，打开登录页</div><div class="qr-hint">或点下面地址复制</div></div>
+              </div>
+              <div class="url-bar"><span class="url">http://192.168.1.23:8765/</span><span class="copy-icon">⧉</span></div>
+            </div>
+          </div>
+
+          <div class="wc-step">
+            <div class="wc-step-no">2</div>
+            <div class="wc-step-body">
+              <div class="pw-box pv-hl">
+                <span class="pw-label">访问密码</span>
+                <span class="pw-val">a7K9mQ2x</span>
+                <button class="pw-copy">复制密码</button>
+              </div>
+              <div class="pw-tip">仅当还是初始密码时显示；改过密码后这里变为「已自定义 · 忘了可在托盘重置」。</div>
+            </div>
+          </div>
+
+          <div class="welcome-actions">
+            <button class="btn primary">让同事都连上（放行防火墙）</button>
+            <button class="btn">知道了</button>
+          </div>
+          <p class="sub share-note">防火墙已放行，手机和同事可以直接连了。</p>
+        </section>
+      </div></div></div>
+      <div class="pv-note"><span class="k">成本</span>前端约 <b>+10 行</b>，数据来自已有的 <code>/api/session.initial_password</code>，零依赖。<br>
+        <span class="k">要点</span>密码框复用现有 <code>.url-bar</code> 视觉语言，不引入新组件；复制走已封装的 <code>toast()</code> + <code>clipboard</code>。</div>
+    </div>
+  </div>
+  <div class="pv-bottom-nav"><span class="idx">1 / 6</span><button data-go="next">下一项：文件页 / 共享根 →</button></div>
+</section>
+
+<!-- ============ 2. 文件页 / 共享根 ============ -->
+<section class="pv-scenario" data-sc="files">
+  <div class="pv-sc-head"><span class="num">P0 · ②</span><h2>常驻「共享根」标识，防止换目录误操作</h2></div>
+  <p class="pv-sc-desc">文件页只有相对路径面包屑，看不到「当前共享的是哪个文件夹」。换根后同事看到的内容全变，这是产品最大的误操作风险。建议在面包屑上方加一枚常驻根标识。</p>
+  <div class="pv-pair">
+    <div class="pv-col before">
+      <div class="pv-col-title"><span class="dot"></span>现状 <span class="tagline">只有相对路径，根在哪不明</span></div>
+      <div class="pv-frame"><div class="pv-frame-inner">
+        <div class="page-head">
+          <div><h2>文件共享</h2><div class="crumb"><a>全部文件</a><span>›</span><a>项目A</a><span>›</span><a>设计稿</a></div></div>
+          <div class="head-actions"><button class="btn">⬆️ 上一级</button><button class="btn">🔄 刷新</button></div>
+        </div>
+        <div class="toolbar">
+          <button class="btn primary">⬆ 上传文件</button><button class="btn">📂 上传文件夹</button>
+          <button class="btn">📁 新建文件夹</button><button class="btn">⬇ 下载选中</button><button class="btn danger">🗑 批量删除</button>
+          <span class="selected-hint">已选 0 项</span>
+        </div>
+        <div class="table-wrap"><table class="data-table"><thead><tr><th class="col-check"><input type="checkbox"></th><th>名称</th><th class="col-size">大小</th><th class="col-time">修改时间</th><th class="col-ops">操作</th></tr></thead>
+          <tbody>
+            <tr><td><input type="checkbox"></td><td><div class="file-name"><span class="file-ico">📁</span><span>01-需求</span></div></td><td class="col-size">—</td><td class="col-time">2026-12-18</td><td class="col-ops"><button class="row-btn">重命名</button><button class="row-btn del">删除</button></td></tr>
+            <tr><td><input type="checkbox"></td><td><div class="file-name"><span class="file-ico">📄</span><span>方案v3.docx</span></div></td><td class="col-size">248 KB</td><td class="col-time">2026-12-19</td><td class="col-ops"><button class="row-btn">下载</button><button class="row-btn">重命名</button><button class="row-btn del">删除</button></td></tr>
+          </tbody></table></div>
+      </div></div>
+      <div class="pv-note"><b>风险：</b>「设计稿」到底是哪台电脑的哪个文件夹？只有管理员知道。同事看到的是别人换根后的结果，自己却无从察觉。</div>
+    </div>
+    <div class="pv-col after">
+      <div class="pv-col-title"><span class="dot"></span>建议 <span class="tagline">面包屑上方常驻根标识</span></div>
+      <div class="pv-rel"><span class="pv-badge">提案</span>
+      <div class="pv-frame"><div class="pv-frame-inner">
+        <div class="page-head">
+          <div>
+            <h2>文件共享</h2>
+            <div class="root-badge pv-hl">📁 共享根 <span class="sep">D:\项目</span> · 27 项</div>
+            <div class="crumb"><a>全部文件</a><span>›</span><a>项目A</a><span>›</span><a>设计稿</a></div>
+          </div>
+          <div class="head-actions"><button class="btn">⬆️ 上一级</button><button class="btn">🔄 刷新</button></div>
+        </div>
+        <div class="toolbar">
+          <button class="btn primary">⬆ 上传文件</button><button class="btn">📂 上传文件夹</button>
+          <button class="btn">📁 新建文件夹</button><button class="btn">⬇ 下载选中</button><button class="btn danger">🗑 批量删除</button>
+          <span class="selected-hint">已选 0 项</span>
+        </div>
+        <div class="table-wrap"><table class="data-table"><thead><tr><th class="col-check"><input type="checkbox"></th><th>名称</th><th class="col-size">大小</th><th class="col-time">修改时间</th><th class="col-ops">操作</th></tr></thead>
+          <tbody>
+            <tr><td><input type="checkbox"></td><td><div class="file-name"><span class="file-ico">📁</span><span>01-需求</span></div></td><td class="col-size">—</td><td class="col-time">2026-12-18</td><td class="col-ops"><button class="row-btn">重命名</button><button class="row-btn del">删除</button></td></tr>
+            <tr><td><input type="checkbox"></td><td><div class="file-name"><span class="file-ico">📄</span><span>方案v3.docx</span></div></td><td class="col-size">248 KB</td><td class="col-time">2026-12-19</td><td class="col-ops"><button class="row-btn">下载</button><button class="row-btn">重命名</button><button class="row-btn del">删除</button></td></tr>
+          </tbody></table></div>
+      </div></div></div>
+      <div class="pv-note"><span class="k">成本</span>前端约 <b>+15 行</b>，路径取已有的 <code>config.share_dir</code>，项数取 <code>state.items.length</code>。<br>
+        <span class="k">收益</span>一眼看清「我现在看的是哪个根」，换根后同事立刻能察觉。零后端改动。</div>
+    </div>
+  </div>
+  <div class="pv-bottom-nav"><button data-go="prev">← 上一项</button><span class="idx">2 / 6</span><button data-go="next">下一项：空目录引导 →</button></div>
+</section>
+
+<!-- ============ 3. 空目录引导 ============ -->
+<section class="pv-scenario" data-sc="empty">
+  <div class="pv-sc-head"><span class="num">P1 · ③</span><h2>空目录：给行动号召，而不是一行灰字</h2></div>
+  <p class="pv-sc-desc">空目录是新用户第一屏。PRD FR-13 明确要求空状态带「上传文件」按钮，现状只有一行字。建议直接复用现有两个上传按钮的点击，零新增逻辑。</p>
+  <div class="pv-pair">
+    <div class="pv-col before">
+      <div class="pv-col-title"><span class="dot"></span>现状 <span class="tagline">一行灰字，无出口</span></div>
+      <div class="pv-frame"><div class="pv-frame-inner">
+        <div class="toolbar"><button class="btn primary">⬆ 上传文件</button><button class="btn">📂 上传文件夹</button><button class="btn">📁 新建文件夹</button></div>
+        <div class="table-wrap">
+          <table class="data-table"><thead><tr><th class="col-check"><input type="checkbox"></th><th>名称</th><th class="col-size">大小</th><th class="col-time">修改时间</th><th class="col-ops">操作</th></tr></thead><tbody></tbody></table>
+          <div class="empty">此文件夹暂无文件</div>
+        </div>
+      </div></div>
+      <div class="pv-note">用户看到空目录，第一反应是「然后呢？」。上传入口在上方工具栏，但视线已经落到表格区，容易漏掉。</div>
+    </div>
+    <div class="pv-col after">
+      <div class="pv-col-title"><span class="dot"></span>建议 <span class="tagline">空状态内嵌两个按钮</span></div>
+      <div class="pv-rel"><span class="pv-badge">提案</span>
+      <div class="pv-frame"><div class="pv-frame-inner">
+        <div class="toolbar"><button class="btn primary">⬆ 上传文件</button><button class="btn">📂 上传文件夹</button><button class="btn">📁 新建文件夹</button></div>
+        <div class="table-wrap">
+          <table class="data-table"><thead><tr><th class="col-check"><input type="checkbox"></th><th>名称</th><th class="col-size">大小</th><th class="col-time">修改时间</th><th class="col-ops">操作</th></tr></thead><tbody></tbody></table>
+          <div class="empty pv-hl">
+            <div style="font-size:26px;margin-bottom:6px">📂</div>
+            <div style="font-weight:600;color:var(--text-700);margin-bottom:2px">这里还空着</div>
+            <div class="sub">上传文件，或新建文件夹开始共享</div>
+            <div class="empty-cta">
+              <button class="btn primary">⬆ 上传文件</button>
+              <button class="btn">📂 上传文件夹</button>
+              <button class="btn">📁 新建文件夹</button>
+            </div>
+          </div>
+        </div>
+      </div></div></div>
+      <div class="pv-note"><span class="k">成本</span>改 <code>renderFiles()</code> 的空状态 innerHTML，约 <b>+8 行</b>。<br>
+        <span class="k">要点</span>新按钮不写新逻辑——直接复用 <code>#btnUpload</code>/<code>#btnUploadDir</code>/<code>#btnMkdir</code> 的 click，或在事件委托里判断 data-op 转发。</div>
+    </div>
+  </div>
+  <div class="pv-bottom-nav"><button data-go="prev">← 上一项</button><span class="idx">3 / 6</span><button data-go="next">下一项：权限与危险操作 →</button></div>
+</section>
+
+<!-- ============ 4. 权限与危险操作 ============ -->
+<section class="pv-scenario" data-sc="perm">
+  <div class="pv-sc-head"><span class="num">P1 · ④</span><h2>权限：置灰而非隐藏；危险操作统一红色</h2></div>
+  <p class="pv-sc-desc">两个细节：① PRD 要求无权限按钮「置灰 + 悬停提示」，现状却直接 hidden，用户不知道功能存在；② 重置密码、移除防火墙、退出轻享都是不可逆操作，却用普通按钮，应统一危险色。</p>
+  <div class="pv-pair">
+    <div class="pv-col before">
+      <div class="pv-col-title"><span class="dot"></span>现状 <span class="tagline">只读用户视角</span></div>
+      <div class="pv-frame"><div class="pv-frame-inner">
+        <div class="toolbar">
+          <button class="btn primary hidden">⬆ 上传文件</button><button class="btn hidden">📂 上传文件夹</button>
+          <button class="btn hidden">📁 新建文件夹</button><button class="btn hidden">⬇ 下载选中</button>
+          <button class="btn danger hidden">🗑 批量删除</button>
+          <span class="selected-hint">已选 0 项</span>
+        </div>
+        <div class="table-wrap"><table class="data-table"><thead><tr><th class="col-check"><input type="checkbox"></th><th>名称</th><th class="col-ops">操作</th></tr></thead><tbody>
+          <tr><td><input type="checkbox"></td><td><div class="file-name"><span class="file-ico">📄</span><span>方案v3.docx</span></div></td><td class="col-ops"><button class="row-btn">下载</button></td></tr>
+        </tbody></table></div>
+        <div style="margin-top:18px;padding-top:14px;border-top:1px dashed var(--border)">
+          <div class="sub" style="margin-bottom:8px">设置页里的危险操作（现状为普通按钮）：</div>
+          <div class="head-actions">
+            <button class="btn">重置访问密码</button><button class="btn">移除规则</button><button class="btn">退出轻享（关服务）</button>
+          </div>
+        </div>
+      </div></div>
+      <div class="pv-note"><b>问题：</b>只读同事看不到上传入口，以为产品没这功能；管理员点「退出轻享」和普通按钮没区别，误触代价高。</div>
+    </div>
+    <div class="pv-col after">
+      <div class="pv-col-title"><span class="dot"></span>建议 <span class="tagline">置灰 + 提示；危险操作红色</span></div>
+      <div class="pv-rel"><span class="pv-badge">提案</span>
+      <div class="pv-frame"><div class="pv-frame-inner">
+        <div class="toolbar">
+          <button class="btn primary pv-hl perm-off" title="你的账号没有上传权限">⬆ 上传文件</button>
+          <button class="btn perm-off" title="你的账号没有上传权限">📂 上传文件夹</button>
+          <button class="btn perm-off" title="你的账号没有上传权限">📁 新建文件夹</button>
+          <button class="btn">⬇ 下载选中</button>
+          <button class="btn danger hidden">🗑 批量删除</button>
+          <span class="selected-hint" style="font-size:11px">灰色按钮 = 无权限</span>
+        </div>
+        <div class="table-wrap"><table class="data-table"><thead><tr><th class="col-check"><input type="checkbox"></th><th>名称</th><th class="col-ops">操作</th></tr></thead><tbody>
+          <tr><td><input type="checkbox"></td><td><div class="file-name"><span class="file-ico">📄</span><span>方案v3.docx</span></div></td><td class="col-ops"><button class="row-btn">下载</button></td></tr>
+        </tbody></table></div>
+        <div style="margin-top:18px;padding-top:14px;border-top:1px dashed var(--border)">
+          <div class="sub" style="margin-bottom:8px">危险操作统一 danger 语义色：</div>
+          <div class="head-actions pv-hl2">
+            <button class="btn danger">重置访问密码</button><button class="btn danger">移除规则</button><button class="btn danger">退出轻享（关服务）</button>
+          </div>
+        </div>
+      </div></div></div>
+      <div class="pv-note"><span class="k">要点</span>核心能力（上传/下载/新建）保留可见但置灰 + <code>title</code> 说明；纯破坏性按钮（删除）仍隐藏。<br>
+        <span class="k">成本</span>改 <code>applyPerms()</code> 的 toggle 逻辑 + 几个 class，纯前端，<b>约 5 行</b>。</div>
+    </div>
+  </div>
+  <div class="pv-bottom-nav"><button data-go="prev">← 上一项</button><span class="idx">4 / 6</span><button data-go="next">下一项：设置页信息架构 →</button></div>
+</section>
+
+<!-- ============ 5. 设置页信息架构 ============ -->
+<section class="pv-scenario" data-sc="settings">
+  <div class="pv-sc-head"><span class="num">P1 · ⑤</span><h2>设置页：高频前置，低频折叠</h2></div>
+  <p class="pv-sc-desc">现状 11 张卡片全平铺，滚动很长，真正常用的防火墙、密码、共享目录淹没其中。建议把这三张前置，其余用项目已有的 <code>.fold</code> 折叠样式收起——视觉噪音更少，代码量不增反减。</p>
+  <div class="pv-pair">
+    <div class="pv-col before">
+      <div class="pv-col-title"><span class="dot"></span>现状 <span class="tagline">11 张卡片全平铺，长滚动</span></div>
+      <div class="pv-frame"><div class="pv-frame-inner" style="max-height:430px;overflow:auto">
+        <div class="card" style="padding:10px 14px;margin-bottom:8px"><h3 style="font-size:13px">站点名称 / 端口 / 日志</h3></div>
+        <div class="card" style="padding:10px 14px;margin-bottom:8px"><h3 style="font-size:13px">右键共享文件夹 <span class="tag-opt">可选</span></h3></div>
+        <div class="card" style="padding:10px 14px;margin-bottom:8px"><h3 style="font-size:13px">防火墙 <span class="tag-opt">只需一次</span></h3></div>
+        <div class="card" style="padding:10px 14px;margin-bottom:8px"><h3 style="font-size:13px">密码与本机登录</h3></div>
+        <div class="card" style="padding:10px 14px;margin-bottom:8px"><h3 style="font-size:13px">手机扫码访问</h3></div>
+        <div class="card" style="padding:10px 14px;margin-bottom:8px"><h3 style="font-size:13px">你自己电脑上的入口</h3></div>
+        <div class="card" style="padding:10px 14px;margin-bottom:8px"><h3 style="font-size:13px">访问地址</h3></div>
+        <div class="card" style="padding:10px 14px;margin-bottom:8px"><h3 style="font-size:13px">开机自动启动 <span class="tag-opt">可选</span></h3></div>
+        <div class="card" style="padding:10px 14px;margin-bottom:8px"><h3 style="font-size:13px">退出轻享</h3></div>
+        <div class="card" style="padding:10px 14px;margin-bottom:8px"><h3 style="font-size:13px">……</h3></div>
+      </div></div>
+      <div class="pv-note">用户找「改密码」要滚过一半页面。首启引导消失后，这些设置就是唯一入口，不该藏这么深。</div>
+    </div>
+    <div class="pv-col after">
+      <div class="pv-col-title"><span class="dot"></span>建议 <span class="tagline">三项高频前置，其余折叠</span></div>
+      <div class="pv-rel"><span class="pv-badge">提案</span>
+      <div class="pv-frame"><div class="pv-frame-inner">
+        <div class="page-head" style="margin-bottom:12px"><div><h2 style="font-size:17px">设置</h2><p class="sub">常用设置已置顶</p></div></div>
+        <div class="card pv-hl" style="padding:12px 14px;margin-bottom:8px"><h3 style="font-size:14px">① 防火墙 <span class="tag-opt">只需一次</span></h3><div class="sub">状态与「放行 / 移除」按钮</div></div>
+        <div class="card pv-hl" style="padding:12px 14px;margin-bottom:8px"><h3 style="font-size:14px">② 密码与本机登录</h3><div class="sub">初始密码 / 重置 / 自定义</div></div>
+        <div class="card pv-hl" style="padding:12px 14px;margin-bottom:8px"><h3 style="font-size:14px">③ 共享目录</h3><div class="sub">路径 / 浏览 / 最近共享过</div></div>
+        <div class="card" style="padding:10px 14px;margin-bottom:8px">
+          <details class="fold" style="margin:0;border:0;padding:0"><summary>手机扫码 / 访问地址 / 本机入口</summary>
+            <p class="sub" style="margin-top:8px">扫码、局域网地址、本机地址、换电脑怎么办……都收在这里。</p>
+          </details>
+        </div>
+        <div class="card" style="padding:10px 14px;margin-bottom:8px">
+          <details class="fold" style="margin:0;border:0;padding:0"><summary>右键菜单 / 开机自启 / 站点名称等</summary>
+            <p class="sub" style="margin-top:8px">低频、可选设置，按需展开。</p>
+          </details>
+        </div>
+        <div class="card" style="padding:10px 14px;margin-bottom:8px"><h3 style="font-size:14px">退出轻享</h3><div class="head-actions"><button class="btn danger">退出轻享（关服务）</button></div></div>
+      </div></div></div>
+      <div class="pv-note"><span class="k">成本</span>调整 HTML 卡片顺序 + 给 2 处包 <code>&lt;details class="fold"&gt;</code>，<b>不增代码量</b>，甚至更短。<br>
+        <span class="k">要点</span>折叠的是低频项，高频三项与「退出」始终可见；不改变任何设置项的功能。</div>
+    </div>
+  </div>
+  <div class="pv-bottom-nav"><button data-go="prev">← 上一项</button><span class="idx">5 / 6</span><button data-go="next">下一项：手机端 / 常驻状态条 →</button></div>
+</section>
+
+<!-- ============ 6. 手机端 / 常驻状态条 ============ -->
+<section class="pv-scenario" data-sc="mobile">
+  <div class="pv-sc-head"><span class="num">P0+P1 · ⑥</span><h2>手机端：触控达标 + 「知道了」后的常驻状态条</h2></div>
+  <p class="pv-sc-desc">两处合并展示：① 手机端 .row-btn 仅约 20px，PRD 要求 ≥40px，在媒体查询里加大即可；② 点「知道了」后引导永久消失，建议收缩成侧栏顶部常驻状态条，保留地址、服务状态与密码入口。</p>
+  <div class="pv-pair">
+    <div class="pv-col before">
+      <div class="pv-col-title"><span class="dot"></span>现状 <span class="tagline">小按钮 + 引导消失后无处看密码</span></div>
+      <div class="pv-phone"><div class="pv-frame" style="border:0;box-shadow:none;border-radius:0">
+        <div class="topbar"><div class="brand"><span class="brand-mark">轻</span><span>轻享</span></div><div class="top-actions"><button class="btn ghost">退出</button></div></div>
+        <div class="main" style="padding:12px">
+          <div class="page-head" style="margin-bottom:10px"><div><h2 style="font-size:18px">文件共享</h2><div class="crumb">全部文件</div></div></div>
+          <div class="table-wrap"><table class="data-table"><thead><tr><th class="col-check"><input type="checkbox"></th><th>名称</th><th class="col-ops">操作</th></tr></thead><tbody>
+            <tr><td><input type="checkbox"></td><td><div class="file-name"><span class="file-ico">📄</span><span>方案v3.docx</span></div></td><td class="col-ops"><button class="row-btn">下载</button><button class="row-btn">重命名</button><button class="row-btn del">删除</button></td></tr>
+          </tbody></table></div>
+          <div class="sub" style="margin-top:14px;text-align:center;color:#94a3b8">「知道了」之后：地址、密码、服务状态都看不到了</div>
+        </div>
+      </div></div>
+      <div class="pv-note">手机上「下载 / 重命名 / 删除」挤在一列、每个约 20px 高，误触率高；引导关掉后想看密码只能去设置页。</div>
+    </div>
+    <div class="pv-col after">
+      <div class="pv-col-title"><span class="dot"></span>建议 <span class="tagline">大触控区 + 常驻状态条</span></div>
+      <div class="pv-rel"><span class="pv-badge">提案</span>
+      <div class="pv-phone"><div class="pv-frame" style="border:0;box-shadow:none;border-radius:0">
+        <div class="topbar"><div class="brand"><span class="brand-mark">轻</span><span>轻享</span></div><div class="top-actions"><button class="btn ghost">退出</button></div></div>
+        <div class="main" style="padding:12px">
+          <div class="sb-status pv-hl">
+            <div class="row1"><span class="dot"></span>服务运行中 · 局域网可访问</div>
+            <code>http://192.168.1.23:8765/</code>
+            <div class="row2"><span>访问密码：a7K9mQ2x</span><button>复制</button></div>
+          </div>
+          <div class="page-head" style="margin-bottom:10px"><div><h2 style="font-size:18px">文件共享</h2><div class="crumb">全部文件</div></div></div>
+          <div class="table-wrap"><table class="data-table"><thead><tr><th class="col-check"><input type="checkbox"></th><th>名称</th><th class="col-ops">操作</th></tr></thead><tbody>
+            <tr><td><input type="checkbox"></td><td><div class="file-name"><span class="file-ico">📄</span><span>方案v3.docx</span></div></td><td class="col-ops"><button class="row-btn pv-hl2" style="padding:10px 12px;min-height:40px">下载</button><button class="row-btn pv-hl2" style="padding:10px 12px;min-height:40px">重命名</button><button class="row-btn del pv-hl2" style="padding:10px 12px;min-height:40px">删除</button></td></tr>
+          </tbody></table></div>
+        </div>
+      </div></div></div>
+      <div class="pv-note"><span class="k">成本</span>触控在 <code>@media(max-width:760px)</code> 里加 <code>.row-btn{padding:10px 12px;min-height:40px}</code>，<b>纯 CSS</b>。<br>
+        <span class="k">要点</span>常驻状态条复用首启卡片数据；已自定义密码时显示「已自定义 · 忘了可重置」，不留空白。</div>
+    </div>
+  </div>
+  <div class="pv-bottom-nav"><button data-go="prev">← 上一项</button><span class="idx">6 / 6</span><button data-go="next" disabled>已到最后一项</button></div>
+</section>
+
+</main>
+
+<script>
+/* --- 场景切换 --- */
+(function(){
+  const tabs=[...document.querySelectorAll('.pv-tab')];
+  const scs=[...document.querySelectorAll('.pv-scenario')];
+  function go(name){
+    tabs.forEach(t=>t.classList.toggle('active',t.dataset.sc===name));
+    scs.forEach(s=>s.classList.toggle('active',s.dataset.sc===name));
+    window.scrollTo({top:0,behavior:'smooth'});
+  }
+  tabs.forEach(t=>t.addEventListener('click',()=>go(t.dataset.sc)));
+  document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>{
+    const i=scs.findIndex(s=>s.classList.contains('active'));
+    const n=b.dataset.go==='next'?i+1:i-1;
+    if(n>=0&&n<scs.length) go(scs[n].dataset.sc);
+  }));
+
+  const tg=[...document.querySelectorAll('#pvToggle button')];
+  tg.forEach(b=>b.addEventListener('click',()=>{
+    tg.forEach(x=>x.classList.toggle('active',x===b));
+    document.getElementById('pvMain').classList.toggle('pv-only-after',b.dataset.mode==='after');
+  }));
+
+  /* --- 画一个确定性的二维码示意（预览用，不依赖项目 QR 算法） --- */
+  function drawQR(canvas){
+    if(!canvas) return;
+    const ctx=canvas.getContext('2d');
+    const W=canvas.width, N=21, cell=Math.floor(W/N);
+    ctx.fillStyle='#fff'; ctx.fillRect(0,0,W,W);
+    ctx.fillStyle='#111827';
+    let seed=987654321;
+    const rnd=()=>{seed=(seed*1103515245+12345)&0x7fffffff;return seed/0x7fffffff;};
+    const inF=(r,c)=>(r<8&&c<8)||(r<8&&c>=N-8)||(r>=N-8&&c<8);
+    for(let r=0;r<N;r++)for(let c=0;c<N;c++) if(!inF(r,c)&&rnd()>0.5) ctx.fillRect(c*cell,r*cell,cell,cell);
+    const finder=(or,oc)=>{for(let r=0;r<7;r++)for(let c=0;c<7;c++){
+      const edge=(r===0||r===6||c===0||c===6), core=(r>=2&&r<=4&&c>=2&&c<=4);
+      if(edge||core) ctx.fillRect((oc+c)*cell,(or+r)*cell,cell,cell);}};
+    finder(0,0); finder(0,N-7); finder(N-7,0);
+  }
+  document.querySelectorAll('[data-qr]').forEach(drawQR);
+})();
+</script>
+</body>
+</html>

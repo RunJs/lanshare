@@ -73,7 +73,7 @@ python -m pip install pyinstaller
 python -m PyInstaller 轻享-v1.1.0.spec --noconfirm
 ```
 
-产物在 `dist/轻享-v1.1.0.exe`，约 9 MB。构建依赖 `轻享.ico`、`version_info.txt`、`.spec` 三个文件；改版本号时三处要同步：`app.py` 的 `VERSION`、`version_info.txt`、spec 里的 `name`。
+产物在 `dist/轻享-v1.1.0.exe`，约 9 MB（当前项目根目录的 `轻享-v1.1.0.exe` 即 2026-12-20 最新构建，发布时复制过去覆盖）。构建依赖 `轻享.ico`、`version_info.txt`、`.spec` 三个文件；改版本号时三处要同步：`app.py` 的 `VERSION`、`version_info.txt`、spec 里的 `name`。
 
 ## 同事怎么访问
 
@@ -110,6 +110,7 @@ python -m PyInstaller 轻享-v1.1.0.spec --noconfirm
 ## 文档
 
 - [迭代档案](docs/ITERATIONS.md) — **接手先读这页**：版本时间线、关键决策、每个文件为什么在、踩过的坑
+- [本轮交接（2026-12-20）](docs/交接-2026-12-20.md) — 本轮界面优化、修复、文案校对与待办清单
 - [产品需求文档（PRD）](PRD-轻享-局域网文件共享.md) — 功能边界、验收标准、明确的"不做"清单
 - [决策记录：共享目录入口](docs/决策-共享目录入口.md) — 为什么只做"换根"不做"多根"，以及实现约束
 - [更新记录](CHANGELOG.md)

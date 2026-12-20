@@ -240,37 +240,95 @@ def _drop_legacy_firewall_bat():
         pass
 
 
-def _sync_templates():
-    """模板随版本同步。
+TPL_NAMES = ("index.html", "app.js", "style.css")
 
-    模板发布到程序目录是为了让用户能改文案；但升级后旧模板会让新界面失效
-    （比如首启引导卡片压根不出现），所以用 .version 戳判断：版本变了就覆盖回来。
+
+def _tpl_fingerprint(directory):
+    """把三份模板的内容合成一个短指纹，用于判断模板是否随新版本更新过。"""
+    h = hashlib.md5()
+    for name in TPL_NAMES:
+        p = os.path.join(directory, name)
+        try:
+            with open(p, "rb") as f:
+                h.update(name.encode("ascii"))
+                h.update(f.read())
+        except OSError:
+            h.update(b"missing")
+    return h.hexdigest()
+
+
+def _sync_templates():
+    """模板随版本/内容同步。
+
+    历史问题：戳只写版本号，改了模板但没升版本号时，磁盘上的旧模板不会被
+    覆盖，新界面永远不生效（换了 exe 也没用）。现在戳改为「版本|内容指纹」，
+    只要模板内容变了就自动同步。
+
+    为保护用户手工改过的文案：戳里额外记录同步时的基线指纹；若磁盘模板与
+    基线不一致（用户改过），只更新戳里的版本/内置指纹，不覆盖用户的修改，
+    并在日志里提示一次。下次升级仍会基于新的内置指纹判断。
     """
     src = os.path.join(BUNDLE_DIR, "templates")
     if not os.path.isdir(src):
         return
     stamp = os.path.join(TPL_DIR, ".version")
+    built_hash = _tpl_fingerprint(src)
+
     try:
         with open(stamp, "r", encoding="utf-8") as f:
-            cur = f.read().strip()
+            raw = f.read().strip()
     except OSError:
-        cur = ""
-    if os.path.isdir(TPL_DIR) and cur == VERSION:
+        raw = ""
+
+    parts = raw.split("|")
+    old_base = parts[2] if len(parts) > 2 else ""  # 上次同步后磁盘模板的指纹
+    disk_hash = _tpl_fingerprint(TPL_DIR) if os.path.isdir(TPL_DIR) else ""
+
+    if raw == VERSION + "|" + built_hash + "|" + disk_hash:
+        return  # 版本、内置模板、磁盘模板都一致，无需动
+
+    # 磁盘模板已经和内置模板一致（比如手工同步过模板）：只刷新戳，不当成用户改过
+    if os.path.isdir(TPL_DIR) and disk_hash == built_hash:
+        try:
+            with open(stamp, "w", encoding="utf-8") as f:
+                f.write(VERSION + "|" + built_hash + "|" + disk_hash)
+        except OSError:
+            pass
         return
+
+    # 只有拿得到上次基线、且磁盘与基线不符时，才能确认是用户手工改过。
+    # 这时保留用户的文案，只把戳刷新到当前状态，避免覆盖。
+    if old_base and disk_hash != old_base:
+        log_line("检测到模板已被手工修改，保留你的文案；如需恢复新界面，删除 templates 目录后重启。")
+        try:
+            with open(stamp, "w", encoding="utf-8") as f:
+                f.write(VERSION + "|" + built_hash + "|" + disk_hash)
+        except OSError:
+            pass
+        return
+
+    # 其余情况都按"模板需要更新"处理：
+    #   - 旧格式戳（只有版本号）：拿不到基线，优先保证新界面生效，直接覆盖。
+    #   - 磁盘==基线但内置模板变了：换了新 exe，必须覆盖。
     if os.path.realpath(src) == os.path.realpath(TPL_DIR):
-        pass
-    else:
-        os.makedirs(TPL_DIR, exist_ok=True)
-        for name in ("index.html", "app.js", "style.css"):
-            s = os.path.join(src, name)
-            if os.path.isfile(s):
-                try:
-                    shutil.copy2(s, os.path.join(TPL_DIR, name))
-                except OSError:
-                    pass
+        # 源码运行时 destiny 就是 src，不要自己覆盖自己，只写戳
+        try:
+            with open(stamp, "w", encoding="utf-8") as f:
+                f.write(VERSION + "|" + built_hash + "|" + _tpl_fingerprint(TPL_DIR))
+        except OSError:
+            pass
+        return
+    os.makedirs(TPL_DIR, exist_ok=True)
+    for name in TPL_NAMES:
+        s = os.path.join(src, name)
+        if os.path.isfile(s):
+            try:
+                shutil.copy2(s, os.path.join(TPL_DIR, name))
+            except OSError:
+                pass
     try:
         with open(stamp, "w", encoding="utf-8") as f:
-            f.write(VERSION)
+            f.write(VERSION + "|" + built_hash + "|" + _tpl_fingerprint(TPL_DIR))
     except OSError:
         pass
 
@@ -1068,7 +1126,9 @@ def msgbox(text, title=PRODUCT, icon=0x40):
 # ---- 管理页是否已经开着（心跳）-------------------------------------------
 # 单实例已由互斥量保证，这里只剩一个用途：页面还开着就别再开新标签页。
 # 旧的"8 秒时间戳文件"兜底已删除——它存在的前提是"同时有多个进程在启动"。
-PAGE_OPEN_TTL = 45            # 秒；心跳超过这个时间没来就认为页面已关闭
+PAGE_OPEN_TTL = 180           # 秒；心跳超过这个时间没来就认为页面已关闭
+                              # 放宽到 3 分钟：浏览器后台标签会节流 setInterval，
+                              # 45 秒太紧会误判"页面还开着"为"已关闭"，导致双击新开标签
 PAGE_SEEN = {"ts": 0.0}
 PAGE_SEEN_LOCK = threading.Lock()
 
@@ -1091,15 +1151,63 @@ def page_is_open():
     return ts > 0 and (time.time() - ts) <= PAGE_OPEN_TTL
 
 
-def open_admin_page(port, query=""):
-    """打开管理页；页面已经开着就不再开新标签。
+def _focus_page_window(keyword="轻享"):
+    """把标题含 keyword 的浏览器窗口带到前台（聚焦已有标签页，而不是新开）。
 
-    判定依据 page_is_open()：前端每 15 秒心跳 + 关闭页面时发 leave 通知，
-    因此"页面是否还开着"是准确的——关掉标签页后立刻就能再双击打开。
+    用 EnumWindows 遍历顶层窗口，命中后：还原最小化 + 置前 + 聚焦。
+    返回是否命中并成功置前。
     """
-    if not query and page_is_open():
-        log_line("重复启动：管理页已开，跳过开页")
+    if not IS_WINDOWS or not ctypes:
         return False
+    try:
+        u32 = ctypes.windll.user32
+        k32 = ctypes.windll.kernel32
+        EnumWindowsProc = ctypes.WINFUNCTYPE(
+            ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+
+        found = []
+
+        def _cb(hwnd, lparam):
+            if not u32.IsWindowVisible(hwnd):
+                return True
+            length = u32.GetWindowTextLengthW(hwnd)
+            if length <= 0:
+                return True
+            buf = ctypes.create_unicode_buffer(length + 1)
+            u32.GetWindowTextW(hwnd, buf, length + 1)
+            if keyword in buf.value:
+                found.append(hwnd)
+                return False          # 命中即停
+            return True
+
+        u32.EnumWindows(EnumWindowsProc(_cb), 0)
+        if not found:
+            return False
+        hwnd = found[0]
+        # 还原最小化（SW_RESTORE=9），再置前
+        u32.ShowWindow(hwnd, 9)
+        # 允许前台切换（规避前台锁）
+        u32.keybd_event(0x12, 0, 0, 0)      # 模拟 Alt 键，解除前台限制
+        u32.keybd_event(0x12, 0, 2, 0)
+        u32.SetForegroundWindow(hwnd)
+        return True
+    except Exception:
+        return False
+
+
+def open_admin_page(port, query="", known_open=None):
+    """打开管理页；页面已经开着就把浏览器窗口带到前台，不再开新标签。
+
+    判定依据：优先用 known_open（外部实例通过 /api/session 报告的 page_open，
+    供"第二个实例双击"使用）；为 None 时用本进程的 page_is_open()（托盘/首次启动）。
+    """
+    already_open = known_open if known_open is not None else page_is_open()
+    if not query and already_open:
+        if _focus_page_window():
+            log_line("管理页已开，聚焦浏览器窗口")
+            return True
+        # 聚焦失败（如浏览器窗口标题不含关键词）则退回正常打开，避免"没反应"
+        log_line("管理页已开但聚焦失败，退回 webbrowser.open")
     try:
         time.sleep(0.2)
         return bool(webbrowser.open("http://127.0.0.1:%d/%s" % (port, query)))
@@ -2789,6 +2897,8 @@ class Handler(BaseHTTPRequestHandler):
                 "user": public_user(user) if user else None,
                 "lan_ips": lan_ips(), "port": int(CONFIG.get("port", 8765)),
                 "title": CONFIG.get("title"),
+                # 文件页共享根标识：只给文件夹名，管理员另从 /api/config 取完整路径
+                "share_root_name": os.path.basename(share_root()) if user else "",
                 # 本机免密：前端据此跳过登录页、隐藏"退出"
                 "local_admin": local_admin,
                 # 首启引导卡片：只在"密码还是初始值"且用户没点过"知道了"时出现
@@ -3805,9 +3915,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not row:
                     raise HTTPError(404, "用户不存在")
                 if row["is_admin"]:
-                    admins = DB.execute("SELECT COUNT(*) FROM users WHERE is_admin=1 AND disabled=0").fetchone()[0]
-                    if admins <= 1:
-                        raise HTTPError(400, "至少保留一个启用的管理员")
+                    raise HTTPError(400, "管理员账号不可删除（可在编辑里停用或降级）")
                 DB.execute("DELETE FROM sessions WHERE user_id=?", (uid,))
                 DB.execute("DELETE FROM users WHERE id=?", (uid,))
                 DB.commit()
@@ -4048,10 +4156,10 @@ def main():
             except Exception as e:
                 msgbox("共享请求没能交给正在运行的%s：%s" % (PRODUCT, e), icon=0x30)
                 return 3
-        # 页面还开着就不重复开（page_is_open 靠心跳 + 关闭时的 leave 通知，是准确的）；
+        # 页面还开着就不重复开（page_open 来自运行中实例的 /api/session 心跳，是准确的）；
         # 关掉标签页后 leave 通知已清零，这里能立即再开。
         emit("检测到 %s 已在运行，打开管理页。" % PRODUCT)
-        open_admin_page(port)
+        open_admin_page(port, "", known_open=st.get("page_open"))
         return 0
 
     # ---- 初始化 ------------------------------------------------------------
