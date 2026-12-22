@@ -118,6 +118,46 @@ DAV_LOCK_TTL = 600
 DAV_REALM = "LanShare"
 DAV_METHODS = ("OPTIONS", "PROPFIND", "MKCOL", "PUT", "DELETE", "MOVE", "COPY", "LOCK", "UNLOCK")
 
+# ---- 访问日志过滤：日志只记「操作行为」，不记刷新页面/状态轮询等噪声 --------
+# 页面壳与静态资源：无论状态码都不记（/favicon.ico 404 也不记）
+LOG_ALWAYS_SKIP_ROUTES = frozenset({"/", "/style.css", "/app.js", "/favicon.ico"})
+# 只读查询 / 状态接口：仅 GET 成功时跳过；越权/失败（>=400）仍留痕
+LOG_QUIET_GET_ROUTES = frozenset({
+    "/api/session", "/api/list", "/api/users", "/api/logs", "/api/config",
+    "/api/firewall", "/api/autostart", "/api/context-menu", "/api/share-preview",
+    "/api/share-intent",
+})
+# 流程细节 / 界面状态动作：成功时不记（失败仍留痕）
+LOG_QUIET_ACTIONS = frozenset({
+    "关闭首启引导", "收到本机共享请求", "检查同名文件",
+    "准备分块上传", "上传分块", "取消分块上传", "确认删除",
+})
+# WebDAV 探测 / 目录浏览 / 锁：资源管理器每次刷新都会发，属于协议噪声
+LOG_QUIET_DAV_METHODS = frozenset({"OPTIONS", "PROPFIND", "LOCK", "UNLOCK"})
+
+# ---- 共享内容变更版本：复用现有 15 秒心跳通知各在线页面，不新增任何轮询 ----
+# 文件列表相关的写操作成功后 rev+1，并记下最后一次变更；/api/ping 与 /api/list 带回。
+SHARE_CHANGE = {"rev": 0, "action": "", "detail": "", "by": "", "ts": 0}
+SHARE_CHANGE_LOCK = threading.Lock()
+SHARE_CHANGE_ACTIONS = frozenset({
+    "上传文件", "分块上传完成", "新建文件夹", "重命名", "删除",
+    "WebDAV 上传", "WebDAV 删除", "WebDAV 新建文件夹", "WebDAV 重命名", "WebDAV 复制",
+})
+
+
+def note_share_change(action, detail="", by="-"):
+    with SHARE_CHANGE_LOCK:
+        SHARE_CHANGE["rev"] += 1
+        SHARE_CHANGE["action"] = action
+        SHARE_CHANGE["detail"] = (detail or "").strip()[:120]
+        SHARE_CHANGE["by"] = by or "-"
+        SHARE_CHANGE["ts"] = int(time.time())
+
+
+def share_change_state():
+    with SHARE_CHANGE_LOCK:
+        return dict(SHARE_CHANGE)
+
 # 登录限流：同一 IP 60 秒内失败 5 次即锁 60 秒
 LOGIN_GUARD = threading.Lock()
 LOGIN_FAILS = {}
@@ -901,7 +941,7 @@ def share_target_info(raw):
     }
 
 
-def switch_share_root(raw):
+def switch_share_root(raw, by="-"):
     """切换共享根的**唯一写入点**：校验 → 落盘 → 记历史。"""
     target = ensure_writable_dir(normalize_share_dir(raw))
     old = share_root()
@@ -914,6 +954,7 @@ def switch_share_root(raw):
         CONFIG["share_history"] = hist[:SHARE_HISTORY_MAX]
         save_config()
         DAV_LOCKS.clear()   # 旧根的 WebDAV 写锁已无意义
+        note_share_change("切换共享目录", target, by)
     return {"ok": True, "share_dir": target, "previous": old}
 
 
@@ -969,7 +1010,13 @@ def read_local_token():
 
 
 def post_local_intent(port, path):
-    """把共享请求发给已运行的实例：只走 127.0.0.1 + 本机令牌。"""
+    """把共享请求发给已运行的实例：只走 127.0.0.1 + 本机令牌。
+
+    注意：目标目录的校验（是否存在、是否可写、会影响几个账号）必须由运行中的
+    实例在服务端做——请求方是刚启动的第二个进程，还没有初始化数据库和配置，
+    不能在这里调用 share_target_info()，否则会因 DB 为 None 而报错。
+    """
+    import urllib.error as _er
     import urllib.request as _rq
     token = read_local_token()
     if not token:
@@ -980,8 +1027,17 @@ def post_local_intent(port, path):
         headers={"Content-Type": "application/json", "X-Local-Token": token},
         method="POST",
     )
-    with _rq.urlopen(req, timeout=15) as resp:
-        return json.loads(resp.read().decode("utf-8"))["id"]
+    try:
+        with _rq.urlopen(req, timeout=15) as resp:
+            return json.loads(resp.read().decode("utf-8"))["id"]
+    except _er.HTTPError as e:
+        # 服务端报错格式为 {"ok": false, "error": "中文原因"}：把原因原样交给弹窗，
+        # 不要只显示 "HTTP Error 400: Bad Request"。
+        try:
+            msg = json.loads(e.read().decode("utf-8", "replace")).get("error") or ""
+        except Exception:
+            msg = ""
+        raise RuntimeError(msg or ("服务端返回 HTTP %s" % e.code))
 
 
 # ---- Windows 右键菜单（只写 HKCU，不装 DLL、不需要管理员）-----------------
@@ -1892,6 +1948,14 @@ def safe_rel(rel):
     return target, parts
 
 
+def split_name_ext(name):
+    """拆分文件主名与后缀（后缀含点）。以点开头或末尾带点的名字视为无后缀。"""
+    i = name.rfind(".")
+    if i <= 0 or i == len(name) - 1:
+        return name, ""
+    return name[:i], name[i:]
+
+
 def file_etag(path, st=None):
     """稳定 ETag：mtime + size，目录 size 记 0。"""
     try:
@@ -2062,12 +2126,12 @@ def windows_setup_script(ip, port, user, password, token, temp=True):
     exp = "临时账号，24 小时后自动失效" if temp else "长期有效"
     return f"""@echo off
 chcp 936 >nul 2>&1
-title 轻享共享文件夹 - 一键接入
+title 轻享共享文件夹 - 入口文件
 cd /d "%~dp0"
 
 echo.
 echo   ==========================================================
-echo    轻享共享文件夹 - 一键接入（只需运行一次）
+echo    轻享共享文件夹 - 入口文件（只需运行一次）
 echo    服务器：{ip}   端口：{port}
 echo    账号：{user}（{exp}，脚本已内置，不用记）
 echo   ==========================================================
@@ -2406,10 +2470,21 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if self.route == "/api/ping":
                 return      # 心跳太频繁，不进访问日志
+            if self.route in LOG_ALWAYS_SKIP_ROUTES or self.command == "HEAD":
+                return      # 页面壳 / 静态资源 / HEAD 探测
+            if self.command in LOG_QUIET_DAV_METHODS:
+                return      # WebDAV 探测、浏览、加解锁：资源管理器刷新也会发
+            # 刷新页面、状态轮询、只读列表等成功请求不记；失败/越权(>=400)仍留痕
+            if self._status < 400 and (
+                    (self.command == "GET" and self.route in LOG_QUIET_GET_ROUTES)
+                    or self.action in LOG_QUIET_ACTIONS):
+                return
             user = self.current_user() or {}
             detail = self.detail
             if len(detail) > 500:
                 detail = detail[:500] + "…"
+            if self._status < 400 and self.action in SHARE_CHANGE_ACTIONS:
+                note_share_change(self.action, detail, user.get("username", "-"))
             with LOCK:
                 DB.execute(
                     "INSERT INTO logs (ts, ip, username, method, path, status, action, detail) VALUES (?,?,?,?,?,?,?,?)",
@@ -2862,11 +2937,11 @@ class Handler(BaseHTTPRequestHandler):
             port = int(CONFIG.get("port", 8765))
             user, pw, uid, temp = self.access_credentials(self.query.get("uid"))
             token = make_login_token(uid)
-            self.action = "生成Windows接入脚本"
+            self.action = "生成Windows入口文件"
             self.detail = "%s | %s%s" % (ip, user, "（临时 24h）" if temp else "")
             data = windows_setup_script(ip, port, user, pw, token, temp).replace("\n", "\r\n").encode("gbk", errors="replace")
             self.send_bytes(data, "application/octet-stream", headers={
-                "Content-Disposition": "attachment; filename*=UTF-8''" + urllib.parse.quote("轻享-同事配置-Windows.bat")
+                "Content-Disposition": "attachment; filename*=UTF-8''" + urllib.parse.quote("轻享-入口文件-Windows.bat")
             })
             return
         if r == "/api/client-setup/linux":
@@ -2877,7 +2952,7 @@ class Handler(BaseHTTPRequestHandler):
             # 长期账号 → 永久免密 token（双击图标直进，永不失效）；
             # 临时访客 → 一次性 token（10 分钟，用后即废）
             token = make_login_token(uid) if temp else make_permanent_token(uid)
-            self.action = "生成Linux接入脚本"
+            self.action = "生成Linux入口文件"
             self.detail = "%s | %s%s" % (ip, user, "（临时 24h）" if temp else "（长期免密）")
             data = linux_setup_script(ip, port, user, pw, token, temp).encode("utf-8")
             self.send_bytes(data, "application/x-desktop", headers={
@@ -2919,7 +2994,7 @@ class Handler(BaseHTTPRequestHandler):
                                 "text/html; charset=utf-8")
                 return
             token = create_session(row["id"])
-            self.action = "接入脚本免密登录"
+            self.action = "入口文件免密登录"
             self.detail = row["username"]
             self.send_response(302)
             self.send_header("Location", "/")
@@ -2938,7 +3013,9 @@ class Handler(BaseHTTPRequestHandler):
             self.require("read")
             self.action = "浏览目录"
             self.detail = self.query.get("p", "")
-            self.send_json({"ok": True, "items": self.list_dir(self.query.get("p", "")), "path": self.query.get("p", "")})
+            self.send_json({"ok": True, "items": self.list_dir(self.query.get("p", "")),
+                            "path": self.query.get("p", ""),
+                            "rev": share_change_state()["rev"]})
             return
         if r == "/api/download":
             self.require("read")
@@ -3068,7 +3145,12 @@ class Handler(BaseHTTPRequestHandler):
                     mark_page_left()
                 else:
                     mark_page_seen()
-            self.send_json({"ok": True, "page_open": page_is_open()})
+            change = share_change_state()
+            # 变更详情只给已登录会话（含本机免密管理员），未登录的局域网设备只拿版本号
+            logged = bool(self.current_user())
+            self.send_json({"ok": True, "page_open": page_is_open(),
+                            "rev": change["rev"],
+                            "change": change if (change["rev"] and logged) else None})
             return
         if r == "/api/login":
             self.action = "登录"
@@ -3222,7 +3304,7 @@ class Handler(BaseHTTPRequestHandler):
             user = self.require(admin=True)
             body = self.read_json()
             rec = get_intent(str(body.get("id", "")))
-            res = switch_share_root(rec["path"])
+            res = switch_share_root(rec["path"], user.get("username", "-"))
             drop_intent(body.get("id"))
             self.detail = "%s → %s（来源：%s）" % (res["previous"], res["share_dir"],
                                                 rec.get("source") or "local")
@@ -3728,7 +3810,11 @@ class Handler(BaseHTTPRequestHandler):
             raise HTTPError(403, "禁止访问该路径")
         if not os.path.exists(src):
             raise HTTPError(404, "文件不存在")
-        if os.path.exists(dst):
+        # 重命名只改主名，不允许改后缀：避免把 .docx 改成无后缀等导致文件打不开
+        if not os.path.isdir(src) and split_name_ext(old)[1] != split_name_ext(new)[1]:
+            raise HTTPError(400, "重命名不能修改文件后缀名")
+        # Windows 下允许仅改大小写（如 a.txt → A.txt），此时 normcase 相同不算冲突
+        if os.path.normcase(src) != os.path.normcase(dst) and os.path.exists(dst):
             raise HTTPError(409, "同名文件或文件夹已存在")
         os.rename(src, dst)
         self.detail = "%s → %s" % (old, new)
@@ -3994,7 +4080,7 @@ class Handler(BaseHTTPRequestHandler):
             raw = str(body.get("share_dir", "")).strip()
             if raw:
                 # 统一走唯一写入点：校验 → 写配置 → 记历史 → 清 WebDAV 旧锁
-                switch_share_root(raw)
+                switch_share_root(raw, me.get("username", "-"))
         save_config()
         self.detail = json.dumps({k: body.get(k) for k in ("title", "auto_extract_zip", "log_retention", "port", "share_dir") if k in body}, ensure_ascii=False)
         self.send_json({"ok": True, "restart_required": restart, "share_dir": share_root(),
@@ -4150,7 +4236,9 @@ def main():
         share_arg = parse_share_arg(argv)
         if share_arg is not None and share_arg.strip():
             try:
-                iid = post_local_intent(port, share_target_info(share_arg)["path"])
+                # 只把原始路径交给运行中的实例，由它在服务端校验并登记请求
+                # （本进程尚未 init_db，不能在此处做依赖数据库的路径预览）。
+                iid = post_local_intent(port, share_arg)
                 open_admin_page(port, "?share=" + iid)
                 return 0
             except Exception as e:

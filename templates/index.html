@@ -22,7 +22,7 @@
       <button class="btn primary block" type="submit">登录</button>
     </form>
     <p id="loginErr" class="error-text"></p>
-    <p class="login-tip">密码在<b>运行轻享的那台电脑</b>上：托盘图标右键 →「重置管理员密码」，或打开 <code>data\初始密码.txt</code>。</p>
+    <p class="login-tip">密码在<b>运行轻享的那台电脑</b>上：右键电脑右下角任务栏里的轻享图标 →「重置管理员密码」，或打开 <code>data\初始密码.txt</code>。</p>
     <p class="login-tip warn">HTTP 明文传输，仅限可信局域网，勿暴露公网。</p>
   </div>
 </div>
@@ -58,16 +58,19 @@
           <h3>分享已就绪</h3>
           <span class="status-tag"><span class="dot"></span>服务运行中</span>
         </div>
-        <p class="sub share-sub">两步，让同事连上：</p>
+        <p class="sub share-sub">用手机访问，两步：</p>
         <div class="wc-step">
           <div class="wc-step-row">
             <div class="wc-step-no">1</div>
             <div class="wc-step-body">
               <div class="qr-row">
-                <canvas id="welcomeQr" class="qr-canvas" width="80" height="80"></canvas>
+                <div class="qr-frame" title="点击放大二维码">
+                  <canvas id="welcomeQr" class="qr-canvas zoomable" width="180" height="180"></canvas>
+                </div>
                 <div class="qr-text">
                   <div class="qr-link">手机扫码，打开登录页</div>
-                  <div class="qr-hint">或点击下方复制地址</div>
+                  <div class="qr-hint">用手机相机或微信扫一扫</div>
+                  <div class="qr-hint">看不清可点二维码放大，或复制下方地址</div>
                 </div>
               </div>
             </div>
@@ -93,14 +96,14 @@
             </div>
           </div>
           <div class="wc-step-rest">
-            <div class="pw-tip" id="welcomePwTip">上方是初始密码，你当前未修改初始密码；已改密码则变为「已自定义 · 忘记密码请在托盘重置」。</div>
+            <div class="pw-tip" id="welcomePwTip">把以上的初始密码，输入手机浏览器登录页</div>
           </div>
         </div>
         <div class="welcome-actions">
-          <button class="btn primary" id="btnWelcomeFw">让同事都连上（放行防火墙）</button>
+          <button class="btn primary" id="btnWelcomeFw">放行防火墙（手机访问需要）</button>
           <button class="btn" id="btnWelcomeDone">知道了</button>
         </div>
-        <p class="sub share-note" id="welcomeFwHint">防火墙已放行，手机和同事可以连接。</p>
+        <p class="sub share-note" id="welcomeFwHint">防火墙已放行，手机可以连接。</p>
       </section>
       <!-- 手机端常驻状态条：桌面端改用侧栏那一枚 -->
       <div class="sb-status hidden" id="miniStatusMain">
@@ -113,7 +116,7 @@
         <div class="page-head">
           <div>
             <h2>文件共享</h2>
-            <div class="root-badge hidden" id="rootBadge">📁 共享根 <span class="sep" id="rootPath"></span></div>
+            <div class="root-badge hidden" id="rootBadge">📁 共享位置 <span class="sep" id="rootPath"></span></div>
             <div class="crumb" id="crumb"></div>
           </div>
           <div class="head-actions">
@@ -135,6 +138,11 @@
 
         <div class="progress-wrap hidden" id="progressWrap"><div class="progress-bar" id="progressBar"></div></div>
         <div class="progress-label hidden" id="progressLabel"></div>
+
+        <div class="update-bar hidden" id="fileUpdateBar">
+          <span>共享内容有更新，列表可能不是最新</span>
+          <button class="btn tiny primary" id="btnUpdateReload" type="button">刷新查看</button>
+        </div>
 
         <div class="table-wrap" id="tableWrap">
           <table class="data-table" id="fileTable">
@@ -165,11 +173,12 @@
         </div>
         <div class="card">
           <h3>把「入口文件」发给同事</h3>
-          <p class="sub">同事双击「入口文件」即进共享，<b>免输地址、免输账号密码</b>。</p>
+          <p class="sub">入口文件是一个下载后双击即可进入共享的小文件，<b>同事不用输地址、也不用输账号密码</b>。按下面 4 步操作：</p>
           <ol class="steps-num">
             <li>点右上角「＋ 新建用户」（一人一号，可设置不同权限）</li>
             <li>在下拉框选择已有用户</li>
             <li>下载「入口文件」发给同事</li>
+            <li>同事双击「入口文件」即进共享，<b>免输地址、免输账号密码</b></li>
           </ol>
           <div class="divider"></div>
           <div class="sub-label">长期同事（推荐，日常使用）</div>
@@ -179,7 +188,7 @@
 
           <details class="fold">
             <summary>临时访客（一次性场合）</summary>
-            <p class="sub"><b>24 小时后自动失效</b>，权限为只读 + 上传，不列入用户列表。</p>
+            <p class="sub">以下两种入口文件均可生成临时访客：<b>24 小时后自动失效</b>，可查看、下载、上传文件，但不能重命名或删除，也不列入用户列表。适合一次性临时场合；长期同事请用上方账号的入口文件。</p>
             <div id="clientScriptsTemp" class="script-grid"></div>
           </details>
         </div>
@@ -231,7 +240,7 @@
           <h3>密码与本机登录</h3>
           <p class="sub">本机（此电脑）打开管理页<b>无需密码</b>，不存在"忘了密码进不去"；仅手机和同事远程访问需要密码。</p>
           <label class="check-line"><input type="checkbox" id="cfgLocalLogin"> 本机免密登录（推荐）</label>
-          <p class="sub">取消勾选，则此电脑登录管理页需输密码。忘记密码请在托盘右键「重置管理员密码」即可正常登录。</p>
+          <p class="sub">取消勾选，则此电脑登录管理页需输密码。忘记密码时，右键电脑右下角任务栏里的轻享图标 →「重置管理员密码」即可正常登录。</p>
           <div class="auto-row">
             <span class="auto-state" id="pwState">—</span>
             <button class="btn danger" id="btnResetPw" type="button">重置管理员密码</button>
@@ -280,7 +289,7 @@
             <p class="sub">手机/平板：不用装任何东西，浏览器输入下面地址登录即可（把地址长按存成书签）。</p>
             <div id="lanUnc" class="lan-urls"></div>
             <div class="qr-box">
-              <canvas id="settingsQr" class="qr-canvas" width="132" height="132"></canvas>
+              <canvas id="settingsQr" class="qr-canvas zoomable" width="170" height="170" title="点击放大二维码"></canvas>
               <div class="qr-text">
                 <b>扫码用手机打开</b>
                 <p class="sub">手机扫码直接进登录页，无需手打 IP 和端口；密码对照首启卡片填一次，浏览器会记住。更换网络后该地址自动更新。</p>
@@ -303,7 +312,7 @@
               <summary>换电脑或换网络怎么办？</summary>
               <ul class="hint-list">
                 <li><b>换电脑</b>：整个程序文件夹（含 <code>data</code>）拷到新电脑，双击运行即可；防火墙首次启动时依旧弹窗询问一次，请点击允许。仅拷贝 exe 会丢失账号和已共享文件。</li>
-                <li><b>换网络</b>：无需重装程序，「局域网地址」自动更新。同事映射盘已失效，需重新发一次接入脚本。</li>
+                <li><b>换网络</b>：无需重装程序，「局域网地址」自动更新。同事的入口文件会失效，需重新发一次。</li>
                 <li><b>端口无需改动</b>：默认 8765，若被占用则自动顺延一个，地址栏显示即为真实端口。</li>
               </ul>
             </details>
@@ -322,7 +331,7 @@
               <button class="btn" id="btnCtxMenu">安装右键菜单</button>
             </div>
             <p class="sub" id="cmHint"></p>
-            <p class="sub warn-text">共享根目录仅有一个，若更改，旧目录不再共享，同事已映射的盘自动变为新目录。</p>
+            <p class="sub warn-text">共享位置仅有一个，若更改，旧目录不再共享，同事已映射的盘自动变为新目录。</p>
           </div>
           <div class="card in-fold">
             <h3>开机自动启动<span class="tag-opt"></span></h3>
@@ -339,7 +348,7 @@
         <!-- 退出：始终可见 -->
         <div class="card">
           <h3>退出轻享</h3>
-          <p class="sub"><b>右下角托盘 → 右键 →「退出轻享」</b>。之后可删除整个程序文件夹（共享目录里的文件不会被删）。</p>
+          <p class="sub"><b>右键电脑右下角任务栏里的轻享图标 →「退出轻享」</b>。之后可删除整个程序文件夹（共享目录里的文件不会被删）。</p>
           <div class="card-actions"><button class="btn danger" id="btnShutdown">退出轻享（关服务）</button></div>
         </div>
       </section>

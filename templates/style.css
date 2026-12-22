@@ -71,7 +71,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 
 /* ===== 布局 ===== */
 .layout{display:flex;min-height:calc(100vh - 56px)}
-.sidebar{width:200px;flex:0 0 200px;background:var(--card);border-right:1px solid var(--border);
+.sidebar{width:230px;flex:0 0 230px;background:var(--card);border-right:1px solid var(--border);
   display:flex;flex-direction:column;padding:16px 12px}
 .side-label{font-size:11px;color:var(--text-400);padding:0 12px 8px;text-transform:uppercase;letter-spacing:.5px}
 .nav-item{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;color:var(--text-500);
@@ -125,6 +125,12 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .root-badge .sep{color:#93c5fd}
 
 /* ===== 文件区 ===== */
+.update-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;
+  background:var(--primary-50);border:1px solid #bfdbfe;color:var(--primary-600);
+  border-radius:var(--radius);padding:8px 12px;margin:0 0 10px;font-size:13px}
+.update-bar .btn{padding:4px 10px;font-size:12px}
+.nav-item.has-news::after{content:"";position:absolute;right:12px;top:50%;width:8px;height:8px;
+  margin-top:-4px;border-radius:50%;background:var(--red);box-shadow:0 0 0 2px var(--card)}
 .progress-wrap{height:6px;background:#e5e7eb;border-radius:6px;margin:0 0 10px;overflow:hidden}
 .progress-bar{height:100%;width:0;background:var(--primary);transition:width .15s}
 .progress-label{font-size:12px;color:var(--text-500);word-break:break-all;margin:0 0 8px}
@@ -146,6 +152,13 @@ body.file-dragging::after{content:"松开即可上传到当前文件夹";positio
 .file-name{display:flex;align-items:center;gap:9px;cursor:pointer}
 .file-name:hover{color:var(--primary)}
 .file-ico{font-size:17px}
+.data-table tbody tr.renaming{background:#f5f9ff}
+.rename-box{display:flex;align-items:center;gap:6px;min-width:0}
+.rename-input{flex:1 1 auto;min-width:80px;max-width:340px;padding:5px 9px;border:1px solid #93b4fb;
+  border-radius:6px;background:#fff;color:var(--text-900);font-size:13px;outline:none;
+  box-shadow:0 0 0 3px rgba(37,99,235,.1)}
+.rename-ext{font-size:13px;color:var(--text-500);white-space:nowrap;user-select:none}
+.rename-act{font-weight:600}
 .row-btn{border:0;background:transparent;color:var(--primary);cursor:pointer;padding:3px 7px;font-size:12px;border-radius:6px}
 .row-btn:hover{background:var(--primary-50)}
 .row-btn.del{color:var(--red)}
@@ -262,10 +275,14 @@ kbd{display:inline-block;min-width:22px;text-align:center;padding:1px 6px;border
 .status-tag{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:500;color:var(--green);
   background:var(--green-50);border:1px solid #bbf7d0;padding:2px 10px;border-radius:999px}
 .status-tag .dot{width:6px;height:6px;border-radius:50%;background:var(--green)}
-.qr-row{display:flex;align-items:center;gap:16px;background:var(--bg);border:1px solid var(--border-light);
-  border-radius:var(--radius);padding:14px 16px;margin-bottom:14px}
-.qr-text .qr-link{font-weight:600;color:var(--primary);font-size:14px;margin-bottom:3px}
-.qr-text .qr-hint{color:var(--text-500);font-size:12px}
+.qr-row{display:flex;align-items:center;gap:22px;background:linear-gradient(135deg,#ffffff,#f5f9ff);
+  border:1px solid #dbeafe;border-radius:12px;padding:18px 22px;margin-bottom:14px}
+.qr-frame{flex:none;background:#fff;border:1px solid #dbeafe;border-radius:14px;padding:10px;
+  box-shadow:0 6px 18px rgba(37,99,235,.10);cursor:zoom-in;transition:transform .15s,box-shadow .15s}
+.qr-frame:hover{transform:translateY(-1px);box-shadow:0 8px 22px rgba(37,99,235,.16)}
+.qr-frame .qr-canvas{border:0;padding:0;border-radius:0}
+.qr-text .qr-link{font-weight:600;color:var(--primary);font-size:16px;margin-bottom:6px}
+.qr-text .qr-hint{color:var(--text-500);font-size:12.5px;line-height:1.75}
 .url-bar{display:flex;align-items:center;gap:8px;background:var(--primary-50);border:1px solid #bfdbfe;
   border-radius:var(--radius);padding:9px 12px;margin-bottom:16px}
 .url-bar .url{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;color:var(--primary);flex:1;word-break:break-all}
@@ -274,6 +291,10 @@ kbd{display:inline-block;min-width:22px;text-align:center;padding:1px 6px;border
 .share-note{color:var(--text-400);font-size:12px;margin-top:12px}
 .qr-canvas{background:#fff;border:1px solid var(--border);border-radius:var(--radius-sm);padding:6px;
   image-rendering:pixelated;display:block;flex-shrink:0}
+.qr-canvas.zoomable{cursor:zoom-in}
+.qr-zoom{display:flex;flex-direction:column;align-items:center;gap:6px}
+.qr-zoom .qr-canvas{max-width:100%;height:auto !important}
+.qr-zoom .sub{margin:0}
 .qr-box{display:flex;align-items:center;gap:14px;margin:14px 0 4px;padding:12px;
   border:1px dashed var(--border);border-radius:var(--radius-lg);background:#fafbfd}
 .qr-text b{display:block;font-size:13px;margin-bottom:2px}
@@ -298,16 +319,24 @@ kbd{display:inline-block;min-width:22px;text-align:center;padding:1px 6px;border
 .sb-status .row1{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--green);font-weight:600}
 .sb-status .dot{width:7px;height:7px;border-radius:50%;background:var(--green);flex:none}
 .sb-status code{display:block;font-size:11.5px;color:var(--primary);background:var(--primary-50);
-  padding:5px 7px;border-radius:var(--radius-sm);margin:7px 0;word-break:break-all}
+  padding:5px 7px;border-radius:var(--radius-sm);margin:7px 0;white-space:nowrap}
 .sb-status .row2{display:flex;align-items:center;justify-content:space-between;gap:6px;
   font-size:11.5px;color:var(--text-500)}
+.sb-status .mini-pw{white-space:pre-line;line-height:1.55}
+.sb-status .mini-help{display:block;border:0;background:transparent;color:var(--primary);
+  font-size:11.5px;cursor:pointer;padding:2px 0 0;line-height:1.4;text-align:left}
+.sb-status .mini-help:hover{text-decoration:underline}
 .sb-status .mini-copy{border:0;background:transparent;color:var(--primary);font-size:11.5px;
   cursor:pointer;padding:2px 0;white-space:nowrap}
 #miniStatusMain{display:none}
 @media(max-width:760px){
   .qr-box,.qr-row{flex-direction:column;align-items:flex-start}
+  .qr-row{align-items:center}
+  .qr-row .qr-text{text-align:center}
   .row-btn{padding:10px 12px;min-height:40px}
   .col-ops{white-space:normal}
+  .rename-box .file-ico{display:none}
+  .rename-input{min-width:0;padding:6px 9px;font-size:16px}
   .pw-box{flex-wrap:wrap}
   #miniStatus{display:none !important}
   #miniStatusMain:not(.hidden){display:block}

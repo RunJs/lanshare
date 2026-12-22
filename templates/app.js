@@ -3,7 +3,7 @@ const $ = (id) => document.getElementById(id);
 const state = {
   user: null, net: {}, title: '轻享', path: '', items: [], selected: new Set(), copyUrl: '',
   tab: 'files', logOffset: 0, logLimit: 20, logTotal: 0, users: [], config: null, fw: null,
-  lanIps: [], port: 0
+  lanIps: [], port: 0, shareRev: null, shareDirty: false, renaming: null
 };
 
 function esc(s) {
@@ -252,9 +252,15 @@ function renderMiniStatus(force) {
     const u = el.querySelector('.mini-url');
     if (u) u.textContent = url;
     const p = el.querySelector('.mini-pw');
-    if (p) p.textContent = local
-      ? (pw ? '访问密码：' + pw : '已自定义 · 忘了可在托盘重置')
-      : '密码请向管理员索取';
+    if (p) p.innerHTML = local
+      ? (pw ? '访问密码：' + esc(pw)
+            : '你已修改登录密码' +
+              '<button class="mini-help" type="button">忘记密码怎么办？</button>')
+      : '';
+    // 非本机管理员（如手机登录的同事账号）：密码行整行隐藏。
+    // 对方已用自己的密码登录，不存在"向管理员索取访问密码"这回事。
+    const row2 = p && p.closest('.row2');
+    if (row2) row2.classList.toggle('hidden', !local);
     const b = el.querySelector('.mini-copy');
     if (b) b.classList.toggle('hidden', !pw);
   });
@@ -300,13 +306,13 @@ function renderWelcome(net) {
   const url = lanUrl(net);
   const pw = net.initial_password || '';
   $('welcomeUrl').textContent = url;
-  $('welcomePw').textContent = pw || '已自定义';
+  $('welcomePw').textContent = pw || '已修改登录密码';
   $('welcomePwTip').textContent = pw
-    ? '仅当还是初始密码时显示；改过密码后这里变为「已自定义 · 忘了可在托盘重置」。'
-    : '已自定义 · 忘了可在托盘重置（本机操作不需要旧密码）。';
+    ? '把以上的初始密码，输入手机浏览器登录页'
+    : '你已修改登录密码；忘记时请找到电脑右下角任务栏托盘的轻享图标，点击鼠标右键选择「重置管理员密码」。';
   $('btnCopyWelcomePw').classList.toggle('hidden', !pw);
   $('welcomeCard').classList.remove('hidden');
-  QRMini.draw($('welcomeQr'), url, 80);
+  QRMini.draw($('welcomeQr'), url, 190);
   renderFw({ present: !!(net.firewall && net.firewall.ok), state: net.firewall });
   renderWelcomeFwHint(net);
 }
@@ -315,17 +321,36 @@ function renderWelcomeFwHint(net) {
   const el = $('welcomeFwHint');
   const fw = net && net.firewall;
   el.textContent = fw && fw.ok
-    ? '防火墙已放行，手机和同事可以直接连了。'
-    : '防火墙尚未放行，手机和同事暂时连不上；点上面按钮放行一次即可。';
+    ? '防火墙已放行，手机可以连接了。'
+    : '防火墙尚未放行，手机暂时连不上；点上方按钮放行一次即可。';
 }
+/* 点击二维码：弹出居中大图，方便远一点或对不准时扫码 */
+function openQrZoom(text) {
+  showModal('手机扫码，打开登录页',
+    '<div class="qr-zoom"><canvas id="zoomQr" class="qr-canvas" width="300" height="340"></canvas>' +
+    '<p class="sub">用手机相机或微信扫一扫</p></div>',
+    async () => {}, true);
+  QRMini.draw($('zoomQr'), text, 340);
+}
+document.addEventListener('click', e => {
+  const hit = e.target.closest('.qr-frame, .qr-canvas.zoomable');
+  if (hit) openQrZoom(lanUrl());
+});
 $('btnWelcomeFw').addEventListener('click', () => $('btnFwApply').click());
 $('btnCopyWelcomeUrl').addEventListener('click', () => copyText($('welcomeUrl').textContent, '已复制：'));
 $('btnCopyWelcomePw').addEventListener('click', () => copyText($('welcomePw').textContent, '已复制访问密码：'));
 document.addEventListener('click', e => {
   const b = e.target.closest('.mini-copy');
-  if (!b) return;
-  const pw = (state.net && state.net.initial_password) || '';
-  if (pw) copyText(pw, '已复制访问密码：');
+  if (b) {
+    const pw = (state.net && state.net.initial_password) || '';
+    if (pw) copyText(pw, '已复制访问密码：');
+    return;
+  }
+  if (e.target.closest('.mini-help')) {
+    showModal('忘记登录密码怎么办？',
+      '<p>请找到电脑右下角任务栏托盘的轻享图标，点击鼠标右键选择「重置管理员密码」。</p>',
+      async () => {}, true);
+  }
 });
 $('btnWelcomeDone').addEventListener('click', async () => {
   hideWelcome();
@@ -363,6 +388,13 @@ function switchTab(tab) {
   document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
   ['files', 'users', 'logs', 'settings'].forEach(t =>
     $('tab-' + t).classList.toggle('hidden', t !== tab));
+  // 在其他页收到过「共享内容有更新」：切回文件页时自动拉取最新列表，不用手动刷新
+  if (tab === 'files' && state.shareDirty && state.user) {
+    state.shareDirty = false;
+    showFileUpdateBar(false);
+    markFilesNews(false);
+    loadFiles(state.path);
+  }
 }
 document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
 
@@ -372,6 +404,11 @@ async function loadFiles(path) {
     const d = await api('/api/list?p=' + encodeURIComponent(path));
     state.path = path;
     state.items = d.items;
+    state.renaming = null;
+    if (typeof d.rev === 'number') state.shareRev = d.rev;
+    state.shareDirty = false;
+    showFileUpdateBar(false);
+    markFilesNews(false);
     state.selected.clear();
     renderFiles();
     renderCrumb();
@@ -408,15 +445,32 @@ function renderFiles() {
     const ico = it.is_dir ? '📁' : (/\.(zip|rar|7z|tar|gz)$/i.test(it.name) ? '🗜' :
       /\.(png|jpg|jpeg|gif|webp|bmp)$/i.test(it.name) ? '🖼' :
       /\.(doc|docx|pdf|txt|md|xls|xlsx|ppt|pptx)$/i.test(it.name) ? '📄' : '📎');
-    const ops = [];
-    if (!it.is_dir) ops.push('<button class="row-btn" data-op="download" data-name="' + esc(it.name) + '">下载</button>');
-    if (can('rename')) ops.push('<button class="row-btn" data-op="rename" data-name="' + esc(it.name) + '">重命名</button>');
-    if (can('delete')) ops.push('<button class="row-btn del" data-op="delete" data-name="' + esc(it.name) + '">删除</button>');
-    return '<tr><td><input type="checkbox" class="row-check" data-name="' + esc(it.name) + '"></td>' +
-      '<td><div class="file-name" data-open="' + esc(it.name) + '" data-dir="' + it.is_dir + '">' +
-      '<span class="file-ico">' + ico + '</span><span>' + esc(it.name) + '</span></div></td>' +
+    const r = state.renaming && state.renaming.name === it.name ? state.renaming : null;
+    let nameHtml, opsHtml;
+    if (r) {
+      // 行内重命名：只编辑主名，后缀固定展示、不可改动（与 Windows 隐藏扩展名时的行为一致）
+      nameHtml = '<div class="rename-box">' +
+        '<span class="file-ico">' + ico + '</span>' +
+        '<input class="rename-input" id="renameInput" value="' + esc(r.base) + '" ' +
+        'spellcheck="false" autocomplete="off" aria-label="新名称">' +
+        (r.ext ? '<span class="rename-ext">' + esc(r.ext) + '</span>' : '') +
+        '</div>';
+      opsHtml = '<button class="row-btn rename-act" data-rename="ok" type="button">保存</button>' +
+        '<button class="row-btn rename-act" data-rename="cancel" type="button">取消</button>';
+    } else {
+      nameHtml = '<div class="file-name" data-open="' + esc(it.name) + '" data-dir="' + it.is_dir + '">' +
+        '<span class="file-ico">' + ico + '</span><span>' + esc(it.name) + '</span></div>';
+      const ops = [];
+      if (!it.is_dir) ops.push('<button class="row-btn" data-op="download" data-name="' + esc(it.name) + '">下载</button>');
+      if (can('rename')) ops.push('<button class="row-btn" data-op="rename" data-name="' + esc(it.name) + '" data-dir="' + it.is_dir + '">重命名</button>');
+      if (can('delete')) ops.push('<button class="row-btn del" data-op="delete" data-name="' + esc(it.name) + '">删除</button>');
+      opsHtml = ops.join('');
+    }
+    return '<tr' + (r ? ' class="renaming"' : '') + '>' +
+      '<td><input type="checkbox" class="row-check" data-name="' + esc(it.name) + '"></td>' +
+      '<td>' + nameHtml + '</td>' +
       '<td class="col-size">' + esc(it.size_text) + '</td><td class="col-time">' + esc(it.mtime) + '</td>' +
-      '<td class="col-ops">' + ops.join('') + '</td></tr>';
+      '<td class="col-ops">' + opsHtml + '</td></tr>';
   }).join('');
   $('fileBody').innerHTML = rows;
   const canDir = 'webkitdirectory' in document.createElement('input');
@@ -449,18 +503,53 @@ $('checkAll').addEventListener('change', e => {
   updateSelectedHint();
 });
 $('fileBody').addEventListener('click', e => {
+  const ren = e.target.closest('[data-rename]');
+  if (ren) {
+    renameActPending = false;
+    if (ren.dataset.rename === 'ok') commitRename();
+    else cancelRename();
+    return;
+  }
+  if (state.renaming) return;   // 正在行内重命名：避免误触其它操作，失焦会先自动保存
   const btn = e.target.closest('[data-op]');
   const opener = e.target.closest('[data-open]');
   if (btn) {
     const name = btn.dataset.name;
     if (btn.dataset.op === 'download') doDownload([name]);
-    if (btn.dataset.op === 'rename') doRename(name);
+    if (btn.dataset.op === 'rename') startRename(name, btn.dataset.dir === 'true');
     if (btn.dataset.op === 'delete') doDelete([name]);
   } else if (opener) {
     const name = opener.dataset.open;
     if (opener.dataset.dir === 'true') loadFiles(state.path ? state.path + '/' + name : name);
     else doDownload([name]);
   }
+});
+/* 行内重命名：Enter 保存、Esc 取消、失去焦点即保存（同 Windows 资源管理器）；中文输入法回车不误提交 */
+let renameActPending = false;
+$('fileBody').addEventListener('pointerdown', e => {
+  if (e.target.closest && e.target.closest('.rename-act')) {
+    renameActPending = true;
+    setTimeout(() => { renameActPending = false; }, 600);
+  }
+});
+$('fileBody').addEventListener('keydown', e => {
+  if (!e.target.classList.contains('rename-input')) return;
+  if (e.isComposing || e.keyCode === 229) return;
+  if (e.key === 'Enter') { e.preventDefault(); commitRename(); }
+  else if (e.key === 'Escape') { e.preventDefault(); cancelRename(); }
+});
+$('fileBody').addEventListener('focusout', e => {
+  if (!e.target.classList.contains('rename-input')) return;
+  const r = state.renaming;
+  if (!r || r.busy || renameActPending) return;
+  const next = e.relatedTarget;
+  if (next && next.closest && next.closest('.rename-act')) return;
+  setTimeout(() => {
+    if (state.renaming !== r || r.busy || renameActPending) return;
+    const inp = $('renameInput');
+    if (inp && document.activeElement === inp) return;
+    commitRename();
+  }, 0);
 });
 /* 空状态按钮直接复用工具栏行为，不新增上传逻辑 */
 $('fileEmpty').addEventListener('click', e => {
@@ -482,6 +571,7 @@ $('btnUp').addEventListener('click', () => {
   loadFiles(parts.slice(0, -1).join('/'));
 });
 $('btnRefresh').addEventListener('click', () => loadFiles(state.path));
+$('btnUpdateReload').addEventListener('click', () => loadFiles(state.path));
 
 $('btnUpload').addEventListener('click', () => $('fileInput').click());
 $('btnUploadDir').addEventListener('click', () => $('dirInput').click());
@@ -703,14 +793,51 @@ $('btnMkdir').addEventListener('click', () => showModal('新建文件夹',
     await api('/api/mkdir', { method: 'POST', json: { p: state.path, name } });
     toast('已创建文件夹'); loadFiles(state.path);
   }));
-function doRename(oldName) {
-  showModal('重命名', '<label>原名称</label><input class="input" value="' + esc(oldName) + '" disabled>' +
-    '<label>新名称</label><input class="input" id="rName" value="' + esc(oldName) + '">', async () => {
-    const to = $('rName').value.trim();
-    if (!to) throw new Error('请输入新名称');
-    await api('/api/rename', { method: 'POST', json: { p: state.path, from: oldName, to } });
-    toast('重命名成功'); loadFiles(state.path);
-  });
+/* 行内重命名辅助：后缀不进入输入框，重命名不能改后缀 */
+function splitNameExt(name) {
+  const i = name.lastIndexOf('.');
+  if (i <= 0 || i === name.length - 1) return { base: name, ext: '' };
+  return { base: name.slice(0, i), ext: name.slice(i) };
+}
+function startRename(name, isDir) {
+  const sp = isDir ? { base: name, ext: '' } : splitNameExt(name);
+  state.renaming = { name, isDir, base: sp.base, ext: sp.ext, busy: false };
+  renderFiles();
+  const inp = $('renameInput');
+  if (inp) { inp.focus(); inp.select(); }
+}
+function cancelRename() {
+  if (!state.renaming) return;
+  state.renaming = null;
+  renderFiles();
+}
+async function commitRename() {
+  const r = state.renaming;
+  if (!r || r.busy) return;
+  const inp = $('renameInput');
+  if (!inp) { state.renaming = null; renderFiles(); return; }
+  let base = inp.value.trim();
+  if (!base) { toast('请输入新名称'); inp.focus(); return; }
+  // 用户若把完整文件名（含后缀）粘进来，避免变成「新名.txt.txt」
+  if (r.ext && base.length > r.ext.length && base.toLowerCase().endsWith(r.ext.toLowerCase())) {
+    base = base.slice(0, -r.ext.length).trim();
+  }
+  if (!base) { toast('请输入新名称'); inp.focus(); return; }
+  const to = base + r.ext;
+  if (to === r.name) { cancelRename(); return; }   // 没有改动，直接退出
+  r.busy = true;
+  try {
+    await api('/api/rename', { method: 'POST', json: { p: state.path, from: r.name, to } });
+    if (state.renaming === r) state.renaming = null;
+    toast('重命名成功');
+    loadFiles(state.path);
+  } catch (e) {
+    r.busy = false;
+    if (state.renaming !== r) return;
+    toast(e.message, 3200);
+    const now = $('renameInput');
+    if (now) now.focus();
+  }
 }
 async function doDelete(names) {
   if (!names.length) return toast('请先选择要删除的项目');
@@ -773,9 +900,9 @@ function renderUsers() {
 function _scriptLinks(ip, q) {
   // 同一个局域网地址下，生成 Windows 与 Linux 两个下载入口
   return '<a href="/api/client-setup/windows?ip=' + encodeURIComponent(ip) + q + '" download>' +
-    '<b>Windows 一键接入</b><small>' + esc(ip) + ' · Win10/11 通用</small></a>' +
+    '<b>Windows 入口文件</b><small>' + esc(ip) + ' · Win10/11 通用，双击进共享文件夹</small></a>' +
     '<a href="/api/client-setup/linux?ip=' + encodeURIComponent(ip) + q + '" download>' +
-    '<b>统信UOS / 银河麒麟</b><small>' + esc(ip) + ' · 下载 .desktop 图标，双击免密直进</small></a>';
+    '<b>Linux系统入口文件</b><small>' + esc(ip) + ' · 下载 .desktop 图标，双击在浏览器打开共享</small></a>';
 }
 
 function renderScriptLong() {
@@ -806,7 +933,7 @@ function renderScriptLong() {
     (ips.length ? ips.map(ip => _scriptLinks(ip, '&uid=' + encodeURIComponent(prev || list[0].id))).join('') : '<p class="sub">（未检测到局域网地址，请检查网络）</p>') +
     '</div>';
   const th = $('scriptTrustHint');
-  if (th) th.innerHTML = '统信UOS/麒麟的同事首次双击 .desktop 若弹「是否信任此应用」，点一次「是 / 信任并启动」，之后双击直接进。';
+  if (th) th.innerHTML = 'Linux 同事首次双击 .desktop 若弹「是否信任此应用」，点一次「是 / 信任并启动」，之后双击会在浏览器里打开共享文件夹。';
   const sel = $('scriptLongUser');
   if (sel) {
     if (prev && list.some(u => String(u.id) === prev)) sel.value = prev;
@@ -824,7 +951,7 @@ function renderScriptLong() {
 function renderScriptLongHint(uid) {
   const u = (state.users || []).find(x => String(x.id) === uid);
   $('scriptLongHint').innerHTML = '会给账号「<b>' + esc(u ? u.username : '') + '</b>」生成入口文件：' +
-    '同事双击即进共享，<b>不用输账号密码</b>，权限按这个账号的设置走。';
+    'Windows 同事双击进共享文件夹，Linux 同事双击在浏览器打开共享，都<b>不用输账号密码</b>，权限按这个账号的设置走。';
 }
 
 function renderScriptTemp() {
@@ -985,7 +1112,7 @@ async function loadConfig() {
 
 /* 设置页常驻二维码：换网络后地址变了，这里跟着重画 */
 function drawSettingsQr() {
-  QRMini.draw($('settingsQr'), lanUrl(), 132);
+  QRMini.draw($('settingsQr'), lanUrl(), 170);
 }
 
 /* ---------------- 防火墙 ---------------- */
@@ -1019,9 +1146,9 @@ $('btnFwApply').addEventListener('click', async () => {
     const d = await api('/api/firewall', { method: 'POST', json: { action: 'apply' } });
     renderFw(d);
     $('welcomeFwHint').textContent = d.applied
-      ? '防火墙已放行，手机和同事可以直接连了。'
+      ? '防火墙已放行，手机可以连接了。'
       : '没有生效：可能取消了管理员授权，或安全软件拦截了。可再点一次。';
-    toast(d.applied ? '已放行：现在手机和同事能连了' : '未生效，可再试一次');
+    toast(d.applied ? '已放行：现在手机能连了' : '未生效，可再试一次');
   } catch (e) { toast(e.message); }
   finally { btn.disabled = false; btn.textContent = label; }
 });
@@ -1043,7 +1170,7 @@ function renderPw() {
   const st = $('pwState');
   if (!st) return;
   st.className = 'auto-state on';
-  st.textContent = pw ? '当前还是初始密码' : '已自定义密码';
+  st.textContent = pw ? '当前还是初始密码' : '已修改登录密码';
   $('pwHint').innerHTML = pw
     ? '初始密码：<code>' + esc(pw) + '</code>（也写在 data\\初始密码.txt）。忘了就点右边重置，不需要旧密码。'
     : '忘了密码就点右边重置——本机操作不需要旧密码。';
@@ -1058,7 +1185,7 @@ $('btnResetPw').addEventListener('click', () => showModal('重置管理员密码
     renderPw();
     setTimeout(() => showModal('新密码',
       '<p>新的访问密码：</p><code class="path-box">' + esc(d.password) + '</code>' +
-      '<p class="sub">已写入 data\\初始密码.txt。旧的接入脚本里的临时账号不受影响，到期自动失效。</p>',
+      '<p class="sub">已写入 data\\初始密码.txt。之前发给别人的「临时访客」入口文件不受影响，仍可继续使用，24 小时后会自动失效。</p>',
       async () => {}, true), 120);
   }));
 
@@ -1245,7 +1372,7 @@ async function saveCfg(payload) {
   $('cfgShareHint').textContent = '当前生效：' + (d.share_dir || '');
   if (d.restart_required) {
     showModal('端口已修改，需要重启', '<p>新端口将在下次启动时生效。</p>' +
-      '<p class="sub">退出方式：右下角托盘图标 → 右键 →「退出轻享」，再双击程序。</p>',
+      '<p class="sub">退出方式：右键电脑右下角任务栏的轻享图标 →「退出轻享」，再双击程序。</p>',
       async () => {}, true);
   } else {
     toast('设置已保存');
@@ -1336,10 +1463,58 @@ $('btnLogout').addEventListener('click', async () => {
   try { await api('/api/logout', { method: 'POST' }); } catch (e) {}
   showLogin();
 });
+/* ---------------- 共享内容变更提醒（复用现有 15 秒心跳，不新增轮询请求） ----------------
+   服务端给文件类写操作累加 rev，心跳与目录列表都带回 rev：
+   - 正在看文件列表且没有勾选/弹窗 → 静默刷新并 toast 谁做了什么；
+   - 在其它页（如用户管理）→ toast + 侧栏「文件共享」红点，切回文件页时自动刷新。 */
+const SHARE_VERB = {
+  "上传文件": "上传了文件", "分块上传完成": "上传了文件", "WebDAV 上传": "上传了文件",
+  "新建文件夹": "新建了文件夹", "WebDAV 新建文件夹": "新建了文件夹",
+  "重命名": "重命名了文件", "WebDAV 重命名": "重命名了文件",
+  "WebDAV 复制": "复制了文件",
+  "删除": "删除了文件", "WebDAV 删除": "删除了文件",
+  "切换共享目录": "更换了共享位置"
+};
+function markFilesNews(on) {
+  const nav = document.querySelector('.nav-item[data-tab="files"]');
+  if (nav) nav.classList.toggle('has-news', !!on);
+}
+function showFileUpdateBar(on) {
+  const bar = $('fileUpdateBar');
+  if (bar) bar.classList.toggle('hidden', !on);
+}
+function shareChangeText(ch) {
+  const who = ch.by && ch.by !== '-' ? ch.by + ' ' : '';
+  let detail = String(ch.detail || '').replace(/^\s*\|\s*/, '').replace(/\s*\|\s*/g, ' · ').trim();
+  if (detail.length > 26) detail = detail.slice(0, 25) + '…';
+  const what = SHARE_VERB[ch.action] || ch.action || '内容已变化';
+  return '共享内容有更新：' + who + what + (detail ? ' · ' + detail : '');
+}
+function onSharePing(d) {
+  if (!state.user || typeof d.rev !== 'number') return;
+  if (state.shareRev == null) { state.shareRev = d.rev; return; }
+  if (d.rev === state.shareRev) return;
+  if (d.rev < state.shareRev) { state.shareRev = d.rev; return; }   // 服务重启后版本从 0 开始，不误报
+  const ch = d.change || {};
+  state.shareRev = d.rev;
+  if (ch.by && ch.by === state.user.username) return;   // 自己刚做的操作，当前页已经同步
+  toast(shareChangeText(ch), 4500);
+  const modalOpen = !$('modal').classList.contains('hidden');
+  if (state.tab === 'files' && state.selected.size === 0 && !modalOpen && !state.renaming) {
+    loadFiles(state.path);              // 正在看列表：静默刷新（loadFiles 会清掉更新提示）
+  } else {
+    state.shareDirty = true;
+    showFileUpdateBar(true);
+    markFilesNews(state.tab !== 'files');
+  }
+}
 /* 页面心跳：告诉服务端"这个页面还开着"，这样再双击程序图标时不会再开新标签页 */
 function startHeartbeat() {
   const beat = () => {
-    fetch('/api/ping', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
+    fetch('/api/ping', { method: 'POST', credentials: 'same-origin' })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (d) onSharePing(d); })
+      .catch(() => {});
   };
   beat();
   setInterval(beat, 15000);
