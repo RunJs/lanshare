@@ -224,7 +224,7 @@
         <!-- 高频 1：防火墙 -->
         <div class="card" id="card-firewall">
           <h3>防火墙<span class="tag-opt">一次永久</span></h3>
-          <p class="sub">放行防火墙，其他设备、用户方可进入共享。规则按程序放行，<b>改动端口无需重新放行</b>；删程序前可移除防火墙规则，不留系统痕迹。</p>
+          <p class="sub">放行防火墙，其他设备、用户方可进入共享。规则按程序放行，<b>即使端口变化也无需重新放行</b>；删程序前可移除防火墙规则，不留系统痕迹。</p>
           <div class="auto-row">
             <span class="auto-state" id="fwState">正在检测…</span>
             <div class="head-actions">
@@ -266,17 +266,13 @@
           </div>
           <p class="sub">「浏览…」的弹窗出现在<b>轻享运行端主机</b><kbd>Alt</kbd>+<kbd>Tab</kbd>。用其他电脑远程管理时请直接填路径。</p>
           <p class="sub" id="cfgShareHint"></p>
-          <div id="shareHistory" class="hist"></div>
           <details class="fold">
-            <summary>站点名称 / 端口 / ZIP / 日志（其他设置）</summary>
+            <summary>站点名称 / 日志（其他设置）</summary>
             <label>站点名称</label>
             <input class="input" id="cfgTitle" maxlength="60">
-            <label>服务端口（1024–65535，改后需重启）</label>
-            <input class="input" id="cfgPort" type="number" min="1024" max="65535">
-            <label class="check-line"><input type="checkbox" id="cfgZip"> 上传 ZIP 自动解压到同名文件夹</label>
             <label>日志保留条数（0 为不限）</label>
             <input class="input" id="cfgRetention" type="number" min="0" max="1000000">
-            <p class="sub">改端口需重启轻享；其余改动保存后立即生效。</p>
+            <p class="sub">保存后立即生效。</p>
           </details>
           <div class="card-actions"><button class="btn primary" id="btnSaveCfg">保存设置</button></div>
         </div>

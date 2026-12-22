@@ -484,7 +484,7 @@ function renderFiles() {
   empty.innerHTML = '<div style="font-size:26px;margin-bottom:6px">📂</div>' +
     '<div style="font-weight:600;color:var(--text-700);margin-bottom:2px">这里还空着</div>' +
     '<div class="sub">' + (can('upload')
-      ? '上传文件，或新建文件夹开始共享（支持多选、文件夹、ZIP 自动解压；4MB 以上分块，断后重选同一文件续传）'
+      ? '上传文件，或新建文件夹开始共享（支持多选、文件夹；4MB 以上分块，断后重选同一文件续传）'
       : '你没有上传权限') + '</div>' + cta;
   empty.classList.toggle('hidden', state.items.length > 0);
   $('checkAll').checked = false;
@@ -1083,13 +1083,10 @@ async function loadConfig() {
     state.config = d.config;
     renderRootBadge();
     $('cfgTitle').value = d.config.title || '';
-    $('cfgPort').value = d.config.port || d.port || 8765;
     $('cfgShareDir').value = d.config.share_dir || '';
     $('cfgShareHint').textContent = '当前生效：' + (d.config.share_dir || '');
-    $('cfgZip').checked = !!d.config.auto_extract_zip;
     $('cfgLocalLogin').checked = d.config.local_login !== false;
     $('cfgRetention').value = d.config.log_retention;
-    renderShareHistory(d.config.share_history || []);
     const lanList = (d.lan_ips || []).map(ip => 'http://' + ip + ':' + d.port);
     $('localUrls').innerHTML = '<code>' + esc(location.origin) + '</code>';
     $('lanUrls').innerHTML = lanList.length
@@ -1215,28 +1212,6 @@ async function confirmSwitchShare(path, onApply) {
     const d = await fetchSharePreview(path);
     showModal('把共享目录换成这个？', shareConfirmHtml(d), onApply);
   } catch (e) { toast(e.message); }
-}
-
-function renderShareHistory(list) {
-  const box = $('shareHistory');
-  const items = (list || []).filter(h => h && h.path);
-  if (!items.length) { box.innerHTML = ''; return; }
-  box.innerHTML = '<p class="sub hist-title">最近共享过（点一下切回）</p>' + items.map(h =>
-    '<button class="hist-item" type="button" data-path="' + esc(h.path) + '">' +
-    '<span class="hist-path">' + esc(h.path) + '</span>' +
-    '<span class="hist-ts">' + esc(h.ts || '') + '</span></button>').join('');
-  box.querySelectorAll('.hist-item').forEach(el =>
-    el.addEventListener('click', () => switchToHistory(el.dataset.path)));
-}
-
-async function switchToHistory(path) {
-  $('cfgShareDir').value = path;
-  await confirmSwitchShare(path, async () => {
-    const d = await api('/api/config', { method: 'POST', json: { share_dir: path } });
-    toast('已切回：' + d.share_dir);
-    await loadConfig();
-    loadFiles('');
-  });
 }
 
 /* 本机投递的共享请求（右键 / 拖文件夹到程序）：由管理员在这里确认 */
@@ -1370,25 +1345,17 @@ async function saveCfg(payload) {
   state.title = payload.title || state.title;
   $('siteTitle').textContent = state.title;
   $('cfgShareHint').textContent = '当前生效：' + (d.share_dir || '');
-  if (d.restart_required) {
-    showModal('端口已修改，需要重启', '<p>新端口将在下次启动时生效。</p>' +
-      '<p class="sub">退出方式：右键电脑右下角任务栏的轻享图标 →「退出轻享」，再双击程序。</p>',
-      async () => {}, true);
-  } else {
-    toast('设置已保存');
-  }
+  toast('设置已保存');
   await loadConfig();
   loadFiles(state.path);
 }
 
 $('btnSaveCfg').addEventListener('click', async () => {
   const payload = {
-    title: $('cfgTitle').value.trim(), auto_extract_zip: $('cfgZip').checked,
+    title: $('cfgTitle').value.trim(),
     local_login: $('cfgLocalLogin').checked,
     log_retention: +$('cfgRetention').value
   };
-  const port = +$('cfgPort').value;
-  if (port) payload.port = port;
   const dir = $('cfgShareDir').value.trim();
   const cur = (state.config && state.config.share_dir) || '';
   if (!dir || dir === cur) {

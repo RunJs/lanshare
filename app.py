@@ -31,7 +31,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from xml.sax.saxutils import escape as xml_escape
 
 # 源码与 PyInstaller 打包共用同一套目录约定：
-# 程序目录放 exe / 启动脚本 / 模板，data 放配置、库、共享文件。
+# 程序目录放 exe / 启动脚本，data 放配置、库、共享文件；
+# 模板只从打包内嵌资源读取（源码运行时即项目 templates/），不释放到程序目录。
 if getattr(sys, "frozen", False):
     APP_DIR = os.path.dirname(os.path.abspath(sys.executable))
     BUNDLE_DIR = getattr(sys, "_MEIPASS", APP_DIR)
@@ -41,7 +42,7 @@ else:
 
 BASE = APP_DIR
 DATA_DIR = os.path.join(BASE, "data")
-TPL_DIR = os.path.join(BASE, "templates")
+TPL_DIR = os.path.join(BUNDLE_DIR, "templates")
 DB_PATH = os.path.join(DATA_DIR, "lanshare.db")
 CONFIG_PATH = os.path.join(DATA_DIR, "config.json")
 PID_PATH = os.path.join(DATA_DIR, "lanshare.pid")
@@ -62,12 +63,10 @@ if IS_WINDOWS:
         ctypes = None
         wintypes = None
 
-# 上传/打包的硬上限（PRD FR-16 / FR-22 / NFR-2）
+# 上传/打包的硬上限（PRD FR-22 / NFR-2）
 MAX_UPLOAD_BYTES = 8 * 1024 ** 3          # 单次请求体上限
 MAX_BATCH_BYTES = 2 * 1024 ** 3           # 批量打包上限：解压后总大小
 MAX_BATCH_ITEMS = 2000                    # 批量打包上限：条目数
-MAX_ZIP_ENTRIES = 5000                    # 单个 ZIP 解压条目上限
-MAX_ZIP_BYTES = 2 * 1024 ** 3             # 单个 ZIP 解压后总量上限
 TMP_PREFIX = ".qs~tmp_"                   # 上传临时文件前缀（列表与 WebDAV 不显示）
 CHUNK_SIZE = 4 * 1024 ** 2                # 分块大小（4MB，兼顾吞吐与续传粒度）
 UPLOAD_DIR = os.path.join(DATA_DIR, ".uploads")   # 分块临时目录（在 data 下，不进共享）
@@ -78,10 +77,7 @@ DEFAULT_CONFIG = {
     "title": "轻享 · 局域网文件共享",
     "port": 8765,
     "share_dir": "data/share",
-    "auto_extract_zip": True,
     "log_retention": 5000,
-    # 最近共享过的目录（最多 5 条），供设置页一键切回；见 switch_share_root()
-    "share_history": [],
     # 防火墙规则的签名（程序路径），变了才需要重加规则；见 fw_ensure()
     "fw_sig": "",
     # 已提示过"当前放在临时/下载目录"的路径，避免每次启动都弹
@@ -106,7 +102,6 @@ LOGIN_TOKEN_TTL = 600
 LOCK = threading.RLock()
 DB = None
 CONFIG = {}
-RUNNING_PORT = None   # 本进程实际监听端口，用于判断改端口后是否需重启
 RUNNING_SERVER = None # 正在跑的 HTTP 服务，供托盘/网页优雅退出
 EXIT_HOOKS = []       # 退出前要做的事（删托盘图标等）
 
@@ -246,10 +241,9 @@ def emit(msg):
 
 
 def ensure_runtime_files():
-    """首次运行 exe 时把模板与配套脚本释放到程序目录，模板可直接编辑。"""
+    """首次运行 exe 时把配套脚本释放到程序目录；模板已内嵌在 exe 内，不释放。"""
     os.makedirs(DATA_DIR, exist_ok=True)
     os.makedirs(os.path.join(DATA_DIR, "share"), exist_ok=True)
-    _sync_templates()
     # 只释放仍需用户手动用到的两个脚本：退出（托盘卡住时的兜底）与本机桌面入口。
     # 防火墙已由程序自己完成，"放行防火墙.bat" 不再有存在意义。
     for name in ("停止共享.bat", "本机-创建入口.bat"):
@@ -276,99 +270,6 @@ def _drop_legacy_firewall_bat():
         if "轻享 - 放行防火墙" in head:
             os.remove(p)
             log_line("已移除旧版防火墙脚本：" + p)
-    except OSError:
-        pass
-
-
-TPL_NAMES = ("index.html", "app.js", "style.css")
-
-
-def _tpl_fingerprint(directory):
-    """把三份模板的内容合成一个短指纹，用于判断模板是否随新版本更新过。"""
-    h = hashlib.md5()
-    for name in TPL_NAMES:
-        p = os.path.join(directory, name)
-        try:
-            with open(p, "rb") as f:
-                h.update(name.encode("ascii"))
-                h.update(f.read())
-        except OSError:
-            h.update(b"missing")
-    return h.hexdigest()
-
-
-def _sync_templates():
-    """模板随版本/内容同步。
-
-    历史问题：戳只写版本号，改了模板但没升版本号时，磁盘上的旧模板不会被
-    覆盖，新界面永远不生效（换了 exe 也没用）。现在戳改为「版本|内容指纹」，
-    只要模板内容变了就自动同步。
-
-    为保护用户手工改过的文案：戳里额外记录同步时的基线指纹；若磁盘模板与
-    基线不一致（用户改过），只更新戳里的版本/内置指纹，不覆盖用户的修改，
-    并在日志里提示一次。下次升级仍会基于新的内置指纹判断。
-    """
-    src = os.path.join(BUNDLE_DIR, "templates")
-    if not os.path.isdir(src):
-        return
-    stamp = os.path.join(TPL_DIR, ".version")
-    built_hash = _tpl_fingerprint(src)
-
-    try:
-        with open(stamp, "r", encoding="utf-8") as f:
-            raw = f.read().strip()
-    except OSError:
-        raw = ""
-
-    parts = raw.split("|")
-    old_base = parts[2] if len(parts) > 2 else ""  # 上次同步后磁盘模板的指纹
-    disk_hash = _tpl_fingerprint(TPL_DIR) if os.path.isdir(TPL_DIR) else ""
-
-    if raw == VERSION + "|" + built_hash + "|" + disk_hash:
-        return  # 版本、内置模板、磁盘模板都一致，无需动
-
-    # 磁盘模板已经和内置模板一致（比如手工同步过模板）：只刷新戳，不当成用户改过
-    if os.path.isdir(TPL_DIR) and disk_hash == built_hash:
-        try:
-            with open(stamp, "w", encoding="utf-8") as f:
-                f.write(VERSION + "|" + built_hash + "|" + disk_hash)
-        except OSError:
-            pass
-        return
-
-    # 只有拿得到上次基线、且磁盘与基线不符时，才能确认是用户手工改过。
-    # 这时保留用户的文案，只把戳刷新到当前状态，避免覆盖。
-    if old_base and disk_hash != old_base:
-        log_line("检测到模板已被手工修改，保留你的文案；如需恢复新界面，删除 templates 目录后重启。")
-        try:
-            with open(stamp, "w", encoding="utf-8") as f:
-                f.write(VERSION + "|" + built_hash + "|" + disk_hash)
-        except OSError:
-            pass
-        return
-
-    # 其余情况都按"模板需要更新"处理：
-    #   - 旧格式戳（只有版本号）：拿不到基线，优先保证新界面生效，直接覆盖。
-    #   - 磁盘==基线但内置模板变了：换了新 exe，必须覆盖。
-    if os.path.realpath(src) == os.path.realpath(TPL_DIR):
-        # 源码运行时 destiny 就是 src，不要自己覆盖自己，只写戳
-        try:
-            with open(stamp, "w", encoding="utf-8") as f:
-                f.write(VERSION + "|" + built_hash + "|" + _tpl_fingerprint(TPL_DIR))
-        except OSError:
-            pass
-        return
-    os.makedirs(TPL_DIR, exist_ok=True)
-    for name in TPL_NAMES:
-        s = os.path.join(src, name)
-        if os.path.isfile(s):
-            try:
-                shutil.copy2(s, os.path.join(TPL_DIR, name))
-            except OSError:
-                pass
-    try:
-        with open(stamp, "w", encoding="utf-8") as f:
-            f.write(VERSION + "|" + built_hash + "|" + _tpl_fingerprint(TPL_DIR))
     except OSError:
         pass
 
@@ -401,6 +302,9 @@ def load_config():
             pass
     for k, v in DEFAULT_CONFIG.items():
         CONFIG.setdefault(k, v)
+    # 已移除的旧配置项：共享位置历史、ZIP 上传自动解压
+    CONFIG.pop("share_history", None)
+    CONFIG.pop("auto_extract_zip", None)
     # 只在真有变化时落盘：连点图标会有多个进程同时启动，没必要每个都写一次
     if CONFIG != before:
         save_config()
@@ -868,9 +772,8 @@ def path_warn_once():
 #   1. 共享根始终只有**一个**。"右键 / 拖放 / 浏览"只是更快地换根，不是多根挂载。
 #   2. 换根必须经过人确认：先给"会影响多少账号、目标目录有多少文件"的预览，
 #      再由管理员在网页上点确定。任何路径都不能绕过这一步静默生效。
-#   3. 唯一写入点是 switch_share_root()；设置页、右键请求、历史切回都走它。
+#   3. 唯一写入点是 switch_share_root()；设置页、右键请求、拖放都走它。
 # ---------------------------------------------------------------------------
-SHARE_HISTORY_MAX = 5          # 历史保留条数
 INTENT_TTL = 600               # 本机共享请求的有效期（秒）
 INTENTS = {}                   # id -> {path, created, source}
 INTENT_LOCK = threading.Lock()
@@ -942,16 +845,11 @@ def share_target_info(raw):
 
 
 def switch_share_root(raw, by="-"):
-    """切换共享根的**唯一写入点**：校验 → 落盘 → 记历史。"""
+    """切换共享根的**唯一写入点**：校验 → 落盘 → 清旧 WebDAV 锁。"""
     target = ensure_writable_dir(normalize_share_dir(raw))
     old = share_root()
     if target != old:
         CONFIG["share_dir"] = target
-        hist = [h for h in (CONFIG.get("share_history") or [])
-                if isinstance(h, dict) and h.get("path")]
-        hist = [h for h in hist if h.get("path") not in (old, target)]
-        hist.insert(0, {"path": old, "ts": now_str()})
-        CONFIG["share_history"] = hist[:SHARE_HISTORY_MAX]
         save_config()
         DAV_LOCKS.clear()   # 旧根的 WebDAV 写锁已无意义
         note_share_change("切换共享目录", target, by)
@@ -3385,7 +3283,6 @@ class Handler(BaseHTTPRequestHandler):
             return []
         if not os.path.isdir(target_dir):
             return []
-        auto_zip = CONFIG.get("auto_extract_zip", True)
         out = []
         for raw in names or []:
             name = normalize_upload_rel(str(raw))
@@ -3397,10 +3294,6 @@ class Handler(BaseHTTPRequestHandler):
                 continue
             if os.path.exists(dest):
                 out.append(name)
-            elif auto_zip and name.lower().endswith(".zip"):
-                folder = os.path.join(os.path.dirname(dest), (name.rsplit("/", 1)[-1][:-4] or "zip内容"))
-                if os.path.exists(folder):
-                    out.append(name)
         return out
 
     # ---- 流式 multipart ----------------------------------------------------
@@ -3532,12 +3425,6 @@ class Handler(BaseHTTPRequestHandler):
     def _place_upload(self, tmp, target_dir, name, policy, saved, skipped):
         """按冲突策略把临时文件放到目标位置；返回 True 表示已被消费。"""
         base = name.rsplit("/", 1)[-1]
-        if base.lower().endswith(".zip") and CONFIG.get("auto_extract_zip", True):
-            note = self._save_zip(tmp, target_dir, name, policy, saved, skipped)
-            if note:
-                saved.append(note)
-            self._drop(tmp)   # 解压/另存后，源临时文件即可删除
-            return True
         dest = self._safe_dest(target_dir, name)
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         if os.path.exists(dest):
@@ -3574,68 +3461,6 @@ class Handler(BaseHTTPRequestHandler):
                 self._drop(part["path"])
         self.detail = rel + " | " + ", ".join(saved + ["跳过：" + s for s in skipped])
         self.send_json({"ok": True, "saved": saved, "skipped": skipped})
-
-    def _save_zip(self, tmp, target_dir, name, policy, saved, skipped):
-        """ZIP 自动解压，返回提示文案；None 表示已跳过。"""
-        base = name.rsplit("/", 1)[-1]
-        dest_file = self._safe_dest(target_dir, name)
-        dest = os.path.join(os.path.dirname(dest_file), (base[:-4] or "zip内容"))
-        exists = os.path.exists(dest)
-        if exists and policy == "skip":
-            skipped.append(name)
-            return None
-        if exists and not os.path.isdir(dest):
-            # 同名项是文件，不能作解压目标目录
-            if policy == "overwrite":
-                raise HTTPError(409, "同名文件已存在，无法解压为文件夹：%s" % os.path.basename(dest))
-            dest = unique_path(dest)
-            exists = False
-        if exists and policy == "rename":
-            dest = unique_path(dest)
-            exists = False
-        try:
-            with zipfile.ZipFile(tmp) as zf:
-                self.check_zip_limits(zf)
-                os.makedirs(dest, exist_ok=True)
-                self.extract_zip_safe(zf, dest)
-            return os.path.basename(dest) + "/（已自动解压）"
-        except zipfile.BadZipFile:
-            if not exists:
-                shutil.rmtree(dest, ignore_errors=True)
-            if os.path.exists(dest_file):
-                if policy == "skip":
-                    skipped.append(name)
-                    return None
-                if policy == "rename":
-                    dest_file = unique_path(dest_file)
-            os.makedirs(os.path.dirname(dest_file), exist_ok=True)
-            os.replace(tmp, dest_file)
-            return os.path.basename(dest_file) + "（非有效 ZIP，按原文件保存）"
-
-    @staticmethod
-    def check_zip_limits(zf):
-        infos = zf.infolist()
-        if len(infos) > MAX_ZIP_ENTRIES:
-            raise HTTPError(400, "压缩包文件过多（上限 %d 个），请分包再传" % MAX_ZIP_ENTRIES)
-        total = sum(i.file_size for i in infos if not i.is_dir())
-        if total > MAX_ZIP_BYTES:
-            raise HTTPError(400, "压缩包解压后约 %s，超过 %s 上限" % (format_size(total), format_size(MAX_ZIP_BYTES)))
-
-    def extract_zip_safe(self, zf, dest):
-        root = os.path.realpath(dest)
-        for info in zf.infolist():
-            name = info.filename.replace("\\", "/")
-            if not name or name.startswith("/") or re.match(r"^[A-Za-z]:", name):
-                continue
-            target = os.path.realpath(os.path.join(root, name))
-            if target != root and not target.startswith(root + os.sep):
-                continue
-            if info.is_dir():
-                os.makedirs(target, exist_ok=True)
-            else:
-                os.makedirs(os.path.dirname(target), exist_ok=True)
-                with zf.open(info) as src, open(target, "wb") as out:
-                    shutil.copyfileobj(src, out)
 
     # ---- 分块上传（FR-20 断点续传）-----------------------------------------
     def recv_to_file(self, dest, expect=None, limit=None):
@@ -4053,11 +3878,8 @@ class Handler(BaseHTTPRequestHandler):
         me = self.current_user()
         if not me["is_admin"]:
             raise HTTPError(403, "需要管理员权限")
-        restart = False
         if "title" in body:
             CONFIG["title"] = str(body["title"])[:60] or DEFAULT_CONFIG["title"]
-        if "auto_extract_zip" in body:
-            CONFIG["auto_extract_zip"] = bool(body["auto_extract_zip"])
         if "local_login" in body:
             CONFIG["local_login"] = bool(body["local_login"])
         if "log_retention" in body:
@@ -4065,25 +3887,14 @@ class Handler(BaseHTTPRequestHandler):
                 CONFIG["log_retention"] = max(0, min(int(body["log_retention"]), 1000000))
             except Exception:
                 pass
-        if "port" in body:
-            try:
-                port = int(body["port"])
-            except (TypeError, ValueError):
-                raise HTTPError(400, "端口必须是数字")
-            if not (1024 <= port <= 65535):
-                raise HTTPError(400, "端口范围 1024–65535")
-            if port != CONFIG.get("port", 8765):
-                CONFIG["port"] = port
-            # 与"当前真正监听的端口"比较，改回原值无需重启
-            restart = port != (RUNNING_PORT or int(CONFIG.get("port", 8765)))
         if "share_dir" in body:
             raw = str(body.get("share_dir", "")).strip()
             if raw:
-                # 统一走唯一写入点：校验 → 写配置 → 记历史 → 清 WebDAV 旧锁
+                # 统一走唯一写入点：校验 → 写配置 → 清 WebDAV 旧锁
                 switch_share_root(raw, me.get("username", "-"))
         save_config()
-        self.detail = json.dumps({k: body.get(k) for k in ("title", "auto_extract_zip", "log_retention", "port", "share_dir") if k in body}, ensure_ascii=False)
-        self.send_json({"ok": True, "restart_required": restart, "share_dir": share_root(),
+        self.detail = json.dumps({k: body.get(k) for k in ("title", "log_retention", "share_dir") if k in body}, ensure_ascii=False)
+        self.send_json({"ok": True, "share_dir": share_root(),
                         "port": int(CONFIG.get("port", 8765))})
 
 
@@ -4197,7 +4008,7 @@ def reset_admin_password_cli():
 
 
 def main():
-    global RUNNING_PORT, RUNNING_SERVER
+    global RUNNING_SERVER
     argv = sys.argv[1:]
 
     # 提权子进程入口：只干一件事，干完就退（UAC 授权后由它执行 netsh）
@@ -4307,7 +4118,6 @@ def main():
 
     server.daemon_threads = True
     RUNNING_SERVER = server
-    RUNNING_PORT = port
     write_pid()
     write_local_token()   # 供 --share / 右键 把请求交给本实例
 
