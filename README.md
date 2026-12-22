@@ -4,6 +4,8 @@
 
 单文件 exe，约 9 MB，零第三方依赖（仅用 Python 标准库）。
 
+**下载最新版**：[Releases 页面](https://github.com/RunJs/lanshare/releases/latest) → 下载附件 `qingxiang-v1.1.0.exe`
+
 ## 特性
 
 - **双击即用**：启动后自动打开管理页，托盘出现图标；首次运行自动建数据目录、生成随机访问密码
@@ -26,7 +28,7 @@
 
 ### 方式一：直接用 exe（推荐）
 
-1. 从 [Releases](../../releases) 下载 `qingxiang-v1.1.0.exe`（附件用英文名避免下载乱码；自己打包出来的叫 `轻享-v1.1.0.exe`，是同一个程序）
+1. 打开 [Releases 下载页](https://github.com/RunJs/lanshare/releases/latest)，点附件 `qingxiang-v1.1.0.exe` 下载（附件用英文名避免下载乱码；自己打包出来的叫 `轻享-v1.1.0.exe`，是同一个程序）
 2. 放到**可写**的文件夹（例如 `D:\轻享`），**不要放 `C:\Program Files`**
 3. 双击运行：浏览器自动打开 `http://127.0.0.1:8765/`，**不用登录**
 4. 首启卡片上会显示"局域网地址"和"访问密码"——手机用这个

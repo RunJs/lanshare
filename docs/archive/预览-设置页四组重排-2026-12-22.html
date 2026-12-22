@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>轻享 · 设置页四组重排方案（静态预览）</title>
+<style>
+:root {
+  --primary: #2563eb;
+  --primary-600: #1d4ed8;
+  --primary-50: #eff6ff;
+  --green: #16a34a;
+  --green-50: #f0fdf4;
+  --red: #dc2626;
+  --red-50: #fef2f2;
+  --amber: #d97706;
+  --amber-50: #fffbeb;
+  --text-900: #111827;
+  --text-700: #374151;
+  --text-500: #6b7280;
+  --text-400: #9ca3af;
+  --border: #e5e7eb;
+  --border-light: #f1f5f9;
+  --bg: #f8fafc;
+  --card: #ffffff;
+  --shadow-sm: 0 1px 2px rgba(0,0,0,.05);
+  --shadow: 0 1px 3px rgba(0,0,0,.08);
+  --radius-lg: 12px;
+  --radius: 8px;
+  --radius-sm: 6px;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+html,body { height:100%; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  background: var(--bg);
+  color: var(--text-900);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+.hidden { display:none !important; }
+button,input,select { font:inherit; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+/* ===== 登录 ===== */
+.login-page{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;
+  background:radial-gradient(circle at 20% 15%,#e0ecff 0,transparent 42%),radial-gradient(circle at 85% 80%,#e8f5ee 0,transparent 40%),var(--bg)}
+.login-card{width:100%;max-width:400px;background:var(--card);border:1px solid var(--border);border-radius:18px;
+  padding:34px 32px;box-shadow:var(--shadow);text-align:center}
+.login-logo,.brand-mark{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;
+  border-radius:12px;background:linear-gradient(135deg,#3b82f6,var(--primary));color:#fff;font-weight:700;font-size:20px}
+.login-card h1{margin:14px 0 4px;font-size:22px}
+.ver{font-size:12px;color:var(--text-500);font-weight:500;margin-left:4px}
+.login-sub{margin:0 0 22px;color:var(--text-500);font-size:13px}
+.login-card form{text-align:left}
+.login-card label,.card label{display:block;margin:12px 0 6px;font-size:13px;color:var(--text-500)}
+.login-card input,.input{width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius);background:#fff;color:var(--text-900);outline:none}
+.login-card input:focus,.input:focus{border-color:#93b4fb;box-shadow:0 0 0 3px rgba(37,99,235,.1)}
+.error-text{color:var(--red);min-height:18px;font-size:13px;margin:8px 0 0;text-align:left}
+.login-tip{font-size:12px;color:var(--text-500);margin:14px 0 0;text-align:center}
+.login-tip.warn{margin-top:8px;color:#b45309;background:var(--amber-50);border:1px solid #fde68a;border-radius:var(--radius-sm);padding:6px 8px;line-height:1.6}
+.warn-text{color:#b45309;background:var(--amber-50);border-left:3px solid #f59e0b;padding:6px 10px;border-radius:4px}
+
+/* ===== 顶部导航 ===== */
+.topbar{height:56px;background:var(--card);border-bottom:1px solid var(--border);display:flex;align-items:center;
+  justify-content:space-between;padding:0 24px;position:sticky;top:0;z-index:20}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:16px}
+.brand-mark{width:32px;height:32px;font-size:16px;border-radius:8px}
+.top-actions{display:flex;align-items:center;gap:10px}
+.user-chip{display:flex;align-items:center;gap:8px;padding:6px 14px;border:1px solid var(--border);
+  border-radius:999px;font-size:13px;color:var(--text-700);cursor:pointer;transition:border-color .15s}
+.user-chip:hover{border-color:var(--primary)}
+.user-chip .avatar{width:22px;height:22px;border-radius:50%;background:var(--primary-50);color:var(--primary);
+  display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:600}
+.user-chip .tag{color:var(--text-400)}
+.user-chip .name{font-weight:600;color:var(--text-900)}
+
+/* ===== 布局 ===== */
+.layout{display:flex;min-height:calc(100vh - 56px)}
+.sidebar{width:230px;flex:0 0 230px;background:var(--card);border-right:1px solid var(--border);
+  display:flex;flex-direction:column;padding:16px 12px}
+.side-label{font-size:11px;color:var(--text-400);padding:0 12px 8px;text-transform:uppercase;letter-spacing:.5px}
+.nav-item{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;color:var(--text-500);
+  padding:9px 12px;border-radius:var(--radius);cursor:pointer;text-align:left;font-size:14px;
+  position:relative;transition:background .15s,color .15s}
+.nav-item:hover{background:var(--border-light);color:var(--text-700)}
+.nav-item.active{background:var(--primary-50);color:var(--primary);font-weight:600}
+.nav-item.active::before{content:"";position:absolute;left:-12px;top:8px;bottom:8px;width:3px;
+  background:var(--primary);border-radius:0 3px 3px 0}
+.nav-ico{width:18px;height:18px;opacity:.85;flex:none}
+.side-foot{margin-top:auto;padding-top:16px;border-top:1px solid var(--border-light)}
+.side-foot .side-label{padding:0 4px 6px}
+.side-foot code{display:block;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;
+  color:var(--text-700);background:var(--bg);padding:6px 10px;border-radius:var(--radius-sm);margin-bottom:8px;word-break:break-all}
+
+.main{flex:1;min-width:0;padding:24px;max-width:920px;margin:0 auto;width:100%}
+.tab-panel{width:100%}
+
+/* ===== 通用按钮 ===== */
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);background:var(--card);
+  color:var(--text-700);padding:8px 16px;border-radius:var(--radius);cursor:pointer;white-space:nowrap;
+  font-size:13px;font-weight:500;transition:all .15s}
+.btn:hover{border-color:var(--primary);color:var(--primary)}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+.btn.primary:hover{background:var(--primary-600);color:#fff}
+.btn.danger{color:var(--red)}
+.btn.danger:hover{background:var(--red-50);border-color:var(--red);color:var(--red)}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--text-500)}
+.btn.ghost:hover{color:var(--text-700)}
+.btn.tiny{padding:5px 10px;font-size:12px}
+.btn.block{width:100%;margin-top:18px;padding:11px;justify-content:center}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.perm-off{opacity:.45;cursor:not-allowed !important}
+.perm-off:hover{border-color:var(--border) !important;color:var(--text-700) !important}
+
+.page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:18px;flex-wrap:wrap}
+.page-head h2{margin:0;font-size:20px;font-weight:600}
+.page-head .sub{margin:4px 0 0;color:var(--text-500);font-size:13px}
+.sub{color:var(--text-500);font-size:13px}
+.head-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.head-actions .input{width:auto;min-width:190px}
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.selected-hint{color:var(--text-500);font-size:13px;margin-left:4px}
+.crumb{margin-top:6px;font-size:13px;color:var(--text-400)}
+.crumb a{color:var(--primary);cursor:pointer;text-decoration:none}
+.crumb a:hover{text-decoration:underline}
+.crumb span{margin:0 5px;color:#cbd5e1}
+.root-badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--primary-600);
+  background:var(--primary-50);border:1px solid #bfdbfe;border-radius:999px;padding:3px 10px;margin-bottom:7px;
+  max-width:100%;word-break:break-all}
+.root-badge .sep{color:#93c5fd}
+
+/* ===== 文件区 ===== */
+.update-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;
+  background:var(--primary-50);border:1px solid #bfdbfe;color:var(--primary-600);
+  border-radius:var(--radius);padding:8px 12px;margin:0 0 10px;font-size:13px}
+.update-bar .btn{padding:4px 10px;font-size:12px}
+.nav-item.has-news::after{content:"";position:absolute;right:12px;top:50%;width:8px;height:8px;
+  margin-top:-4px;border-radius:50%;background:var(--red);box-shadow:0 0 0 2px var(--card)}
+.progress-wrap{height:6px;background:#e5e7eb;border-radius:6px;margin:0 0 10px;overflow:hidden}
+.progress-bar{height:100%;width:0;background:var(--primary);transition:width .15s}
+.progress-label{font-size:12px;color:var(--text-500);word-break:break-all;margin:0 0 8px}
+.table-wrap.drag{border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-50)}
+body.file-dragging .table-wrap{border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-50)}
+body.file-dragging::after{content:"松开即可上传到当前文件夹";position:fixed;left:50%;bottom:28px;transform:translateX(-50%);
+  z-index:9999;background:var(--primary);color:#fff;padding:9px 18px;border-radius:999px;font-size:13px;
+  box-shadow:0 4px 14px rgba(0,0,0,.15);pointer-events:none}
+.table-wrap{background:var(--card);border:1px solid var(--border);border-radius:var(--radius-lg);overflow:hidden;box-shadow:var(--shadow-sm)}
+.data-table{width:100%;border-collapse:collapse;font-size:13px}
+.data-table th,.data-table td{padding:11px 16px;text-align:left;border-bottom:1px solid var(--border-light)}
+.data-table th{background:var(--bg);color:var(--text-500);font-weight:500;font-size:12px;white-space:nowrap}
+.data-table tbody tr:last-child td{border-bottom:0}
+.data-table tbody tr:hover{background:#fafcff}
+.col-check{width:38px}
+.col-size{width:100px;color:var(--text-500)}
+.col-time{width:140px;color:var(--text-500)}
+.col-ops{width:150px;white-space:nowrap}
+.file-name{display:flex;align-items:center;gap:9px;cursor:pointer}
+.file-name:hover{color:var(--primary)}
+.file-ico{font-size:17px}
+.data-table tbody tr.renaming{background:#f5f9ff}
+.rename-box{display:flex;align-items:center;gap:6px;min-width:0}
+.rename-input{flex:1 1 auto;min-width:80px;max-width:340px;padding:5px 9px;border:1px solid #93b4fb;
+  border-radius:6px;background:#fff;color:var(--text-900);font-size:13px;outline:none;
+  box-shadow:0 0 0 3px rgba(37,99,235,.1)}
+.rename-ext{font-size:13px;color:var(--text-500);white-space:nowrap;user-select:none}
+.rename-act{font-weight:600}
+.row-btn{border:0;background:transparent;color:var(--primary);cursor:pointer;padding:3px 7px;font-size:12px;border-radius:6px}
+.row-btn:hover{background:var(--primary-50)}
+.row-btn.del{color:var(--red)}
+.row-btn.del:hover{background:var(--red-50)}
+.empty{padding:40px;text-align:center;color:var(--text-500)}
+.empty-cta{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:16px}
+.tag{display:inline-block;padding:2px 8px;border-radius:var(--radius-sm);background:var(--border-light);
+  color:var(--text-700);font-size:11px;margin:1px 3px 1px 0;line-height:1.6}
+.tag.on{background:var(--green-50);color:var(--green)}
+.tag.muted{background:var(--border-light);color:var(--text-500)}
+
+/* ===== 弹窗 / 提示 ===== */
+.modal{position:fixed;inset:0;background:rgba(15,23,42,.38);display:flex;align-items:center;justify-content:center;z-index:50;padding:18px}
+.modal-card{background:var(--card);border-radius:14px;padding:22px;width:100%;max-width:430px;box-shadow:0 20px 60px rgba(0,0,0,.18)}
+.modal-card h3{margin:0 0 12px;font-size:17px;font-weight:600}
+.modal-card label{display:block;margin:10px 0 5px;font-size:13px;color:var(--text-500)}
+.modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+.check-line{display:flex;align-items:center;gap:8px}
+.check-line input{width:auto}
+.toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#111827;color:#fff;
+  padding:10px 18px;border-radius:var(--radius);z-index:80;box-shadow:0 8px 30px rgba(0,0,0,.2);font-size:13px}
+
+/* ===== 卡片 ===== */
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius-lg);padding:20px 24px;margin-bottom:20px;box-shadow:var(--shadow-sm)}
+.card h3{margin:0 0 8px;font-size:16px;font-weight:600}
+.card-actions{margin-top:18px}
+.tag-opt{margin-left:8px;font-size:11px;font-weight:400;color:var(--text-500);background:var(--border-light);
+  border:1px solid var(--border);border-radius:10px;padding:1px 8px;vertical-align:2px}
+.steps{margin:12px 0 6px 20px;padding:0;font-size:13px;line-height:1.9}
+.steps li{margin-bottom:8px}
+.cmd-line{display:flex;align-items:center;gap:8px;margin-top:6px}
+.steps code,.cmd-line code{background:var(--border-light);border:1px solid var(--border);border-radius:5px;padding:2px 7px;font-size:12.5px;color:var(--text-900)}
+kbd{display:inline-block;min-width:22px;text-align:center;padding:1px 6px;border:1px solid #d1d5db;border-bottom-width:2px;border-radius:4px;background:#fff;font-size:12px;font-family:inherit;color:var(--text-700)}
+.tip-line{background:var(--amber-50);border-left:3px solid #f59e0b;padding:6px 10px;border-radius:4px;margin-top:10px}
+.lan-urls{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+.lan-urls code{background:var(--border-light);padding:9px 12px;border-radius:var(--radius);word-break:break-all}
+.addr-label{margin:14px 0 0;font-size:13px;font-weight:600;color:var(--text-700)}
+.script-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:14px 0}
+.script-grid a{display:block;padding:12px;border:1px solid var(--border);border-radius:10px;text-decoration:none;
+  color:var(--text-900);background:#fafcff;line-height:1.45}
+.script-grid a:hover{border-color:var(--primary);background:var(--primary-50)}
+.script-grid b{display:block;color:var(--primary-600);font-size:13px;margin-bottom:2px}
+.script-grid small{color:var(--text-500)}
+.divider{height:1px;background:var(--border);margin:16px 0}
+.sub-label{font-weight:600;color:var(--primary-600);font-size:13px;margin:2px 0 6px}
+.empty-hint{padding:14px;border:1px dashed var(--border);border-radius:10px;color:var(--text-500);font-size:13px;line-height:1.7;background:var(--primary-50)}
+.steps-num{list-style:none;counter-reset:step;margin:14px 0 4px;padding:0;display:flex;flex-direction:column;gap:9px}
+.steps-num li{counter-increment:step;display:flex;align-items:center;gap:10px;font-size:13px;color:var(--text-700)}
+.steps-num li::before{content:counter(step);flex:none;width:22px;height:22px;border-radius:50%;
+  background:var(--primary-50);color:var(--primary-600);font-weight:600;font-size:12px;
+  display:inline-flex;align-items:center;justify-content:center;border:1px solid #dbeafe}
+.steps-num li b{color:var(--text-900)}
+.steps a{color:var(--primary)}
+.steps code{background:var(--border-light);padding:2px 5px;border-radius:5px}
+.pager{display:flex;align-items:center;gap:12px;justify-content:flex-end;margin-top:14px;color:var(--text-500);font-size:13px}
+.status-ok{color:var(--green)} .status-bad{color:var(--red)}
+
+@media(max-width:760px){
+  .topbar{padding:0 14px;height:56px}.brand{font-size:14px}
+  .layout{display:block}.sidebar{width:100%;flex:none;border-right:0;border-bottom:1px solid var(--border);
+    flex-direction:row;overflow-x:auto;padding:8px;gap:4px;position:sticky;top:56px;z-index:15}
+  .side-label,.side-foot{display:none}.nav-item{width:auto;white-space:nowrap;padding:8px 11px;font-size:13px}
+  .nav-item.active::before{display:none}
+  .main{padding:16px 12px 30px}
+  .toolbar .btn{flex:1 1 auto}
+  .data-table th,.data-table td{padding:9px 8px;font-size:12px}
+  .col-size,.col-time{display:none}
+  .head-actions .input{min-width:0;width:100%}
+  .user-chip .tag,.user-chip .name{display:none}
+}
+
+/* ===== 开机自启 ===== */
+.auto-row{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:14px 0 8px;flex-wrap:wrap}
+.auto-state{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;color:var(--text-500)}
+.auto-state::before{content:"";width:8px;height:8px;border-radius:50%;background:#cbd5e1;flex:none}
+.auto-state.on{color:var(--green)}
+.auto-state.on::before{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.16)}
+
+/* ===== 共享目录 ===== */
+.input-row{display:flex;gap:8px;align-items:center}
+.input-row .input{flex:1 1 auto;min-width:0}
+.input-row .btn{flex:0 0 auto;white-space:nowrap}
+.path-box{display:block;background:#f8fafc;border:1px solid var(--border);border-radius:var(--radius);
+  padding:8px 10px;margin:6px 0 10px;font-size:12.5px;word-break:break-all;color:var(--text-900)}
+.fold{margin-top:14px;border-top:1px dashed var(--border);padding-top:12px}
+.fold summary{cursor:pointer;font-size:13px;color:var(--primary);list-style:none;display:inline-flex;align-items:center;gap:6px;user-select:none}
+.fold summary::-webkit-details-marker{display:none}
+.fold summary::before{content:"▸";transition:transform .15s}
+.fold[open] summary::before{transform:rotate(90deg)}
+.fold .steps{margin-top:10px}
+.group-fold{background:var(--card);border:1px solid var(--border);border-radius:var(--radius-lg);
+  padding:14px 20px;margin:0 0 20px;box-shadow:var(--shadow-sm)}
+.group-fold>summary{font-size:13px;font-weight:600;color:var(--text-700)}
+.group-fold .card.in-fold{border:0;box-shadow:none;border-radius:0;padding:14px 0;margin-bottom:0;border-top:1px dashed var(--border)}
+
+/* ===== 折叠要点列表 ===== */
+.hint-list{margin:10px 0 0;padding-left:20px;font-size:13px;color:var(--text-700);line-height:1.85}
+.hint-list li{margin-bottom:6px}
+.hint-list code,.hint-list b{color:var(--text-900);font-weight:600}
+
+/* ===== 首启引导卡片 ===== */
+.welcome-card{border-color:#bfdbfe;background:linear-gradient(180deg,#f7fbff,#fff)}
+.share-head{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+.share-head h3{margin:0}
+.share-sub{margin-bottom:16px}
+.status-tag{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:500;color:var(--green);
+  background:var(--green-50);border:1px solid #bbf7d0;padding:2px 10px;border-radius:999px}
+.status-tag .dot{width:6px;height:6px;border-radius:50%;background:var(--green)}
+.qr-row{display:flex;align-items:center;gap:22px;background:linear-gradient(135deg,#ffffff,#f5f9ff);
+  border:1px solid #dbeafe;border-radius:12px;padding:18px 22px;margin-bottom:14px}
+.qr-frame{flex:none;background:#fff;border:1px solid #dbeafe;border-radius:14px;padding:10px;
+  box-shadow:0 6px 18px rgba(37,99,235,.10);cursor:zoom-in;transition:transform .15s,box-shadow .15s}
+.qr-frame:hover{transform:translateY(-1px);box-shadow:0 8px 22px rgba(37,99,235,.16)}
+.qr-frame .qr-canvas{border:0;padding:0;border-radius:0}
+.qr-text .qr-link{font-weight:600;color:var(--primary);font-size:16px;margin-bottom:6px}
+.qr-text .qr-hint{color:var(--text-500);font-size:12.5px;line-height:1.75}
+.url-bar{display:flex;align-items:center;gap:8px;background:var(--primary-50);border:1px solid #bfdbfe;
+  border-radius:var(--radius);padding:9px 12px;margin-bottom:16px}
+.url-bar .url{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;color:var(--primary);flex:1;word-break:break-all}
+.url-bar .copy-icon{color:var(--primary);cursor:pointer;flex-shrink:0}
+.welcome-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.share-note{color:var(--text-400);font-size:12px;margin-top:12px}
+.qr-canvas{background:#fff;border:1px solid var(--border);border-radius:var(--radius-sm);padding:6px;
+  image-rendering:pixelated;display:block;flex-shrink:0}
+.qr-canvas.zoomable{cursor:zoom-in}
+.qr-zoom{display:flex;flex-direction:column;align-items:center;gap:6px}
+.qr-zoom .qr-canvas{max-width:100%;height:auto !important}
+.qr-zoom .sub{margin:0}
+.qr-box{display:flex;align-items:center;gap:14px;margin:14px 0 4px;padding:12px;
+  border:1px dashed var(--border);border-radius:var(--radius-lg);background:#fafbfd}
+.qr-text b{display:block;font-size:13px;margin-bottom:2px}
+.qr-text .sub{margin:0}
+/* ===== 首启两步引导 / 常驻状态条 ===== */
+.wc-step{margin-bottom:14px}
+.wc-step-row{display:flex;gap:12px;align-items:center}
+.wc-step-no{flex:none;width:22px;height:22px;border-radius:50%;background:var(--primary);color:#fff;
+  font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center}
+.wc-step-body{flex:1;min-width:0}
+.wc-step-rest{margin-left:34px}
+.pw-box{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #bfdbfe;
+  border-radius:var(--radius);padding:10px 12px}
+.pw-label{font-size:12px;color:var(--text-500);flex:none}
+.pw-val{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:15px;font-weight:600;
+  color:var(--text-900);letter-spacing:1px;flex:1;word-break:break-all}
+.pw-copy{border:0;background:var(--primary-50);color:var(--primary);border-radius:var(--radius-sm);
+  padding:5px 9px;font-size:12px;cursor:pointer;white-space:nowrap}
+.pw-tip{font-size:12px;color:var(--text-500);margin-top:6px;line-height:1.6}
+.sb-status{background:linear-gradient(135deg,var(--green-50),#fff);border:1px solid #bbf7d0;
+  border-radius:10px;padding:10px 12px;margin-bottom:14px}
+.sb-status .row1{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--green);font-weight:600}
+.sb-status .dot{width:7px;height:7px;border-radius:50%;background:var(--green);flex:none}
+.sb-status code{display:block;font-size:11.5px;color:var(--primary);background:var(--primary-50);
+  padding:5px 7px;border-radius:var(--radius-sm);margin:7px 0;white-space:nowrap}
+.sb-status .row2{display:flex;align-items:center;justify-content:space-between;gap:6px;
+  font-size:11.5px;color:var(--text-500)}
+.sb-status .mini-pw{white-space:pre-line;line-height:1.55}
+.sb-status .mini-help{display:block;border:0;background:transparent;color:var(--primary);
+  font-size:11.5px;cursor:pointer;padding:2px 0 0;line-height:1.4;text-align:left}
+.sb-status .mini-help:hover{text-decoration:underline}
+.sb-status .mini-copy{border:0;background:transparent;color:var(--primary);font-size:11.5px;
+  cursor:pointer;padding:2px 0;white-space:nowrap}
+#miniStatusMain{display:none}
+@media(max-width:760px){
+  .qr-box,.qr-row{flex-direction:column;align-items:flex-start}
+  .qr-row{align-items:center}
+  .qr-row .qr-text{text-align:center}
+  .row-btn{padding:10px 12px;min-height:40px}
+  .col-ops{white-space:normal}
+  .rename-box .file-ico{display:none}
+  .rename-input{min-width:0;padding:6px 9px;font-size:16px}
+  .pw-box{flex-wrap:wrap}
+  #miniStatus{display:none !important}
+  #miniStatusMain:not(.hidden){display:block}
+}
+
+/* ===== 接入脚本：选账号 ===== */
+.acc-row{display:flex;align-items:center;gap:10px;margin:14px 0 4px;flex-wrap:wrap}
+.acc-row label{margin:0;white-space:nowrap}
+.acc-row .input{flex:1 1 240px;min-width:0;max-width:340px;padding:8px 10px}
+
+</style>
+<style>
+/* ===== 预览专用：顶部说明条（不进入产品） ===== */
+.preview-bar{background:linear-gradient(90deg,#0f172a 0%,#1e293b 100%);color:#cbd5e1}
+.preview-bar-in{max-width:1260px;margin:0 auto;padding:9px 20px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pv-badge{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;letter-spacing:.4px;
+  color:#fbbf24;background:rgba(245,158,11,.14);border:1px solid rgba(245,158,11,.35);border-radius:999px;padding:2px 9px}
+.pv-badge::before{content:"";width:6px;height:6px;border-radius:50%;background:#fbbf24}
+.pv-title{font-size:13px;color:#f1f5f9;font-weight:600}
+.pv-sub{font-size:12px;color:#94a3b8}
+.pv-switch{margin-left:auto;display:inline-flex;gap:2px;padding:3px;border-radius:999px;background:rgba(255,255,255,.08)}
+.pv-tab{border:0;background:transparent;color:#cbd5e1;font-size:12.5px;padding:5px 14px;border-radius:999px;cursor:pointer}
+.pv-tab:hover{color:#fff}
+.pv-tab.active{background:#fff;color:#0f172a;font-weight:600}
+@media(max-width:760px){.pv-sub{display:none}.pv-switch{margin-left:0}}
+
+/* ===== 提案：设置页分组（若采用，会并入 style.css） ===== */
+.set-nav{display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 22px}
+.set-nav a{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border:1px solid var(--border);
+  border-radius:999px;background:var(--card);color:var(--text-700);font-size:12.5px;text-decoration:none;
+  transition:border-color .15s,color .15s,background .15s}
+.set-nav a:hover{border-color:var(--primary);color:var(--primary);background:var(--primary-50)}
+.set-nav i{width:7px;height:7px;border-radius:50%;display:inline-block;flex:none}
+.set-nav .d-blue{background:#3b82f6}
+.set-nav .d-slate{background:#64748b}
+.set-nav .d-violet{background:#8b5cf6}
+.set-nav .d-red{background:#ef4444}
+.set-group{margin-bottom:30px;scroll-margin-top:72px}
+.set-group-head{display:flex;align-items:center;gap:10px;margin:0 2px 10px}
+.g-pill{display:inline-flex;align-items:center;height:24px;padding:0 11px;border-radius:999px;font-size:12px;
+  font-weight:600;white-space:nowrap;letter-spacing:.3px;flex:none}
+.g-pill-blue{background:var(--primary-50);color:var(--primary-600);border:1px solid #bfdbfe}
+.g-pill-slate{background:#f1f5f9;color:#475569;border:1px solid #e2e8f0}
+.g-pill-violet{background:#f5f3ff;color:#6d28d9;border:1px solid #ddd6fe}
+.g-pill-red{background:var(--red-50);color:#dc2626;border:1px solid #fecaca}
+.g-desc{font-size:12.5px;color:var(--text-500);line-height:1.5}
+.g-line{flex:1;height:1px;background:var(--border);margin-left:4px;min-width:16px}
+.set-group .card:last-child{margin-bottom:0}
+.card-danger{border-color:#fecaca;background:linear-gradient(180deg,#fffafa,#fff)}
+.card-danger h3{color:#b91c1c}
+.card-danger .auto-row{margin-top:14px}
+@media(max-width:760px){
+  .set-group{margin-bottom:24px}
+  .set-group-head{flex-wrap:wrap;gap:6px 8px;margin:0 0 8px}
+  .g-line{display:none}
+  .g-desc{flex:1 1 100%;font-size:12px}
+}
+</style>
+</head>
+<body>
+
+<div class="preview-bar">
+  <div class="preview-bar-in">
+    <span class="pv-badge">静态预览</span>
+    <span class="pv-title">轻享 · 设置页四组重排方案</span>
+    <span class="pv-sub">2026-12-22 · 纯展示，不连接本地服务，按钮不会真的生效</span>
+    <div class="pv-switch" role="tablist" aria-label="切换预览版本">
+      <button class="pv-tab active" type="button" data-view="proposal">四组方案</button>
+      <button class="pv-tab" type="button" data-view="current">当前版本</button>
+    </div>
+  </div>
+</div>
+
+<div id="appView">
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark">轻</span><span class="brand-name">轻享 v1.1.0</span></div>
+    <div class="top-actions">
+      <span class="user-chip">admin · 管理员 · 本机免密</span>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sb-status" id="miniStatus">
+        <div class="row1"><span class="dot"></span><span class="mini-state">共享正常 · 局域网可访问</span></div>
+        <code class="mini-url">192.168.120.214:8765</code>
+        <div class="row2"><span class="mini-pw">访问密码：6v3ywgqm</span><button class="mini-copy" type="button">复制</button></div>
+      </div>
+      <div class="side-label">工作台</div>
+      <button class="nav-item" type="button"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>文件共享</button>
+      <button class="nav-item" type="button"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>用户管理</button>
+      <button class="nav-item" type="button"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>访问日志</button>
+      <button class="nav-item active" type="button"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>设置</button>
+    </aside>
+
+    <main class="main">
+      <!-- 手机端常驻状态条（桌面端隐藏，与产品一致） -->
+      <div class="sb-status" id="miniStatusMain">
+        <div class="row1"><span class="dot"></span><span class="mini-state">共享正常 · 局域网可访问</span></div>
+        <code class="mini-url">192.168.120.214:8765</code>
+        <div class="row2"><span class="mini-pw">访问密码：6v3ywgqm</span><button class="mini-copy" type="button">复制</button></div>
+      </div>
+
+      <!-- ================= 四组方案 ================= -->
+      <section class="tab-panel" id="viewProposal">
+        <div class="page-head">
+          <div>
+            <h2>设置</h2>
+            <p class="sub">按使用频率分成四组：常用放最前，越往下越少动；保存后立即生效</p>
+          </div>
+        </div>
+
+        <div class="set-nav" aria-label="设置分组快捷跳转">
+          <a href="#g-common"><i class="d-blue"></i>常用</a>
+          <a href="#g-advanced"><i class="d-slate"></i>高级</a>
+          <a href="#g-system"><i class="d-violet"></i>系统集成</a>
+          <a href="#g-danger"><i class="d-red"></i>危险操作</a>
+        </div>
+
+        <!-- 常用 -->
+        <section class="set-group" id="g-common">
+          <div class="set-group-head">
+            <span class="g-pill g-pill-blue">常用</span>
+            <span class="g-desc">日常会改的设置：换共享位置、给手机扫码访问、本机登录方式</span>
+            <span class="g-line"></span>
+          </div>
+
+          <div class="card" id="card-share">
+            <h3>共享位置</h3>
+            <label>共享位置（留空则用 data\share）</label>
+            <div class="input-row">
+              <input class="input" id="cfgShareDir" value="D:\lvsebianxie\人工测试\data\share" placeholder="例如 D:\共享文件" spellcheck="false">
+              <button class="btn" id="btnPickDir" type="button">浏览…</button>
+            </div>
+            <p class="sub">「浏览…」的弹窗出现在<b>轻享运行端主机</b>，被挡住时按 <kbd>Alt</kbd>+<kbd>Tab</kbd> 切过去。用其他电脑远程管理时请直接填路径。</p>
+            <p class="sub" id="cfgShareHint">当前生效：D:\lvsebianxie\人工测试\data\share</p>
+            <p class="sub warn-text">共享位置只有一个。修改后旧文件夹不再共享，同事已映射的盘会自动指向新位置。</p>
+            <div class="card-actions"><button class="btn primary" id="btnSaveCfg" type="button">保存设置</button></div>
+          </div>
+
+          <div class="card" id="card-mobile">
+            <h3>手机访问</h3>
+            <p class="sub">手机、平板不用装任何东西：扫码，或用浏览器输入下面的<b>局域网地址</b>。</p>
+            <div class="qr-box">
+              <canvas id="pvQrProposal" class="qr-canvas zoomable" width="170" height="170" title="点击放大二维码"></canvas>
+              <div class="qr-text">
+                <b>手机扫码，直接打开登录页</b>
+                <p class="sub">扫码不用手打 IP 和端口；密码就是首启卡片上的那个，浏览器会记住。换网络后地址自动更新；看不清可点二维码放大。</p>
+              </div>
+            </div>
+            <div class="addr-label">局域网地址（手机、平板用这个）</div>
+            <div class="lan-urls"><code>http://192.168.120.214:8765</code></div>
+            <div class="addr-label">本机地址（只在这台电脑上有效）</div>
+            <div class="lan-urls"><code>http://127.0.0.1:8765</code></div>
+            <p class="sub">注意：手机、平板必须用上面的<b>局域网地址</b>；「本机地址」指向设备自己，在手机上打不开。</p>
+            <details class="fold">
+              <summary>换电脑或换网络怎么办？</summary>
+              <ul class="hint-list">
+                <li><b>换电脑</b>：整个程序文件夹（含 <code>data</code>）拷到新电脑，双击运行即可；防火墙首次启动时依旧弹窗询问一次，请点击允许。仅拷贝 exe 会丢失账号和已共享文件。</li>
+                <li><b>换网络</b>：无需重装程序，「局域网地址」自动更新。同事的入口文件会失效，需重新发一次。</li>
+                <li><b>端口无需改动</b>：默认 8765，若被占用则自动顺延一个，地址栏显示即为真实端口。</li>
+              </ul>
+            </details>
+            <p class="sub warn-text">安全提示：HTTP 明文传输（无 HTTPS），仅限可信的家庭 / 办公局域网；勿做端口映射或上公网，否则账号密码可能被同网段抓包。</p>
+          </div>
+
+          <div class="card" id="card-password">
+            <h3>密码与本机登录</h3>
+            <p class="sub">本机（这台电脑）打开管理页<b>不需要密码</b>，不会出现"忘了密码进不去"；只有手机和同事远程访问才需要密码。</p>
+            <label class="check-line"><input type="checkbox" id="cfgLocalLogin" checked> 本机免密登录（推荐）</label>
+            <p class="sub">取消勾选后，这台电脑登录管理页也要输密码。忘记密码时，右键电脑右下角任务栏里的轻享图标 →「重置管理员密码」即可正常登录。</p>
+            <div class="auto-row">
+              <span class="auto-state on" id="pwState">当前还是初始密码</span>
+            </div>
+            <p class="sub" id="pwHint">初始密码：<code>6v3ywgqm</code>（也写在 <code>data\初始密码.txt</code>）。需要重置请到页面最下方「危险操作」。</p>
+            <details class="fold">
+              <summary>想自己设一个密码</summary>
+              <label>新密码（至少 6 位）</label>
+              <input class="input" id="newAdminPass" type="password" autocomplete="new-password" placeholder="请输入新密码">
+              <label>确认新密码</label>
+              <input class="input" id="newAdminPass2" type="password" autocomplete="new-password" placeholder="再次输入新密码">
+              <div class="card-actions"><button class="btn primary" id="btnChangePass" type="button">修改密码</button></div>
+            </details>
+          </div>
+        </section>
+
+        <!-- 高级 -->
+        <section class="set-group" id="g-advanced">
+          <div class="set-group-head">
+            <span class="g-pill g-pill-slate">高级</span>
+            <span class="g-desc">设一次基本不动：站点名称、日志保留条数、本机桌面快捷方式</span>
+            <span class="g-line"></span>
+          </div>
+
+          <div class="card" id="card-site">
+            <h3>站点名称与日志</h3>
+            <label>站点名称（显示在浏览器标签和页面左上角）</label>
+            <input class="input" id="cfgTitle" maxlength="60" value="轻享 v1.1.0">
+            <label>日志保留条数（0 为不限）</label>
+            <input class="input" id="cfgRetention" type="number" min="0" max="1000000" value="5000">
+            <p class="sub">访问日志只记登录、上传、下载、删除这类操作；超过条数后自动删除最早的记录。</p>
+            <div class="card-actions"><button class="btn primary" id="btnSaveSite" type="button">保存</button></div>
+          </div>
+
+          <div class="card" id="card-local-shortcut">
+            <h3>本机桌面快捷方式</h3>
+            <p class="sub">双击程序目录里的 <code>本机-创建入口.bat</code>，桌面会出现「轻享共享文件夹」。双击它直接打开这台电脑的共享位置（不映射盘符、不产生网络位置）。</p>
+          </div>
+        </section>
+
+        <!-- 系统集成 -->
+        <section class="set-group" id="g-system">
+          <div class="set-group-head">
+            <span class="g-pill g-pill-violet">系统集成</span>
+            <span class="g-desc">会改动 Windows 设置；按需开启，随时可以移除</span>
+            <span class="g-line"></span>
+          </div>
+
+          <div class="card" id="card-firewall">
+            <h3>防火墙放行<span class="tag-opt">一次永久</span></h3>
+            <p class="sub">放行后手机和同事才能连进来。规则按程序放行，<b>即使端口变化也无需重新放行</b>；删程序前可移除规则，不留系统痕迹。</p>
+            <div class="auto-row">
+              <span class="auto-state on" id="fwState">已放行 · 手机和同事可以连</span>
+              <div class="head-actions">
+                <button class="btn" id="btnFwApply" type="button">重新放行</button>
+                <button class="btn danger" id="btnFwRemove" type="button">移除规则</button>
+              </div>
+            </div>
+            <p class="sub" id="fwHint">规则名「轻享 LanShare」，按程序放行；删程序前可以点「移除规则」清掉，不留系统痕迹。</p>
+          </div>
+
+          <div class="card" id="card-ctxmenu">
+            <h3>右键菜单<span class="tag-opt">可选</span></h3>
+            <p class="sub">在资源管理器里右键任意文件夹 →「用轻享共享此文件夹」，不用手输路径。把文件夹拖到程序图标上，效果相同。</p>
+            <div class="auto-row">
+              <span class="auto-state" id="cmState">当前未安装</span>
+              <button class="btn primary" id="btnCtxMenu" type="button">安装右键菜单</button>
+            </div>
+            <p class="sub" id="cmHint">安装后不改系统设置、不装驱动、不写系统目录，随时可一键移除。</p>
+          </div>
+
+          <div class="card" id="card-autostart">
+            <h3>开机自动启动<span class="tag-opt">可选</span></h3>
+            <p class="sub">只适合「这台电脑长期开机、当共享主机」的情况；平时用的时候再双击程序即可。</p>
+            <div class="auto-row">
+              <span class="auto-state" id="autoState">当前未开启</span>
+              <button class="btn primary" id="btnAuto" type="button">开启开机自启</button>
+            </div>
+            <p class="sub" id="autoHint">开启后登录 Windows 就自动共享，<b>不弹窗口、不弹浏览器</b>。</p>
+            <p class="sub tip-line">如果移动了程序文件夹或更新了版本，请回来重新开启一次开机自启。</p>
+          </div>
+        </section>
+
+        <!-- 危险操作 -->
+        <section class="set-group" id="g-danger">
+          <div class="set-group-head">
+            <span class="g-pill g-pill-red">危险操作</span>
+            <span class="g-desc">会影响同事访问或让所有人重新登录；平时不用碰</span>
+            <span class="g-line"></span>
+          </div>
+
+          <div class="card card-danger" id="card-resetpw">
+            <h3>重置管理员密码</h3>
+            <p class="sub">忘了管理员密码时用，<b>本机操作不需要旧密码</b>。会生成一个新的 8 位密码并写入 <code>data\初始密码.txt</code>；重置后 admin 的旧密码立刻失效，<b>所有已登录的人需要重新登录一次</b>（同事账号和密码不受影响）。</p>
+            <div class="auto-row">
+              <span class="auto-state on" id="pwStateDanger">当前：还是初始密码</span>
+              <button class="btn danger" id="btnResetPw" type="button">重置管理员密码</button>
+            </div>
+          </div>
+
+          <div class="card card-danger" id="card-exit">
+            <h3>退出轻享</h3>
+            <p class="sub">退出后这台电脑不再共享，<b>正在使用的同事会立刻断开</b>；共享位置里的文件不会被删除，下次双击程序即可恢复。</p>
+            <p class="sub">更推荐：<b>右键电脑右下角任务栏里的轻享图标 →「退出轻享」</b>，会连同任务栏图标一起退出。</p>
+            <div class="card-actions"><button class="btn danger" id="btnShutdown" type="button">退出轻享（关服务）</button></div>
+          </div>
+        </section>
+      </section>
+
+      <!-- ================= 当前版本（对照用，与线上结构一致） ================= -->
+      <section class="tab-panel hidden" id="viewCurrent">
+        <div class="page-head"><div><h2>设置</h2><p class="sub">常用设置已置顶 · 保存后立即生效</p></div></div>
+
+        <div class="card" id="card-firewall">
+          <h3>防火墙<span class="tag-opt">一次永久</span></h3>
+          <p class="sub">放行防火墙，其他设备、用户方可进入共享。规则按程序放行，<b>即使端口变化也无需重新放行</b>；删程序前可移除防火墙规则，不留系统痕迹。</p>
+          <div class="auto-row">
+            <span class="auto-state on" id="fwState">已放行 · 手机和同事可以连</span>
+            <div class="head-actions">
+              <button class="btn primary" type="button">放行</button>
+              <button class="btn danger" type="button">移除规则</button>
+            </div>
+          </div>
+          <p class="sub">规则名「轻享 LanShare」，按程序放行；删程序前可以点「移除规则」清掉，不留系统痕迹。</p>
+        </div>
+
+        <div class="card" id="card-password">
+          <h3>密码与本机登录</h3>
+          <p class="sub">本机（此电脑）打开管理页<b>无需密码</b>，不存在"忘了密码进不去"；仅手机和同事远程访问需要密码。</p>
+          <label class="check-line"><input type="checkbox" checked disabled> 本机免密登录（推荐）</label>
+          <p class="sub">取消勾选，则此电脑登录管理页需输密码。忘记密码时，右键电脑右下角任务栏里的轻享图标 →「重置管理员密码」即可正常登录。</p>
+          <div class="auto-row">
+            <span class="auto-state on" id="pwState">当前还是初始密码</span>
+            <button class="btn danger" type="button">重置管理员密码</button>
+          </div>
+          <p class="sub">初始密码：<code>6v3ywgqm</code>（也写在 data\初始密码.txt）。忘了就点右边重置，不需要旧密码。</p>
+          <details class="fold">
+            <summary>想自己设一个密码</summary>
+            <label>新密码（至少 6 位）</label>
+            <input class="input" type="password" placeholder="请输入新密码">
+            <label>确认新密码</label>
+            <input class="input" type="password" placeholder="再次输入新密码">
+            <div class="card-actions"><button class="btn primary" type="button">修改密码</button></div>
+          </details>
+        </div>
+
+        <div class="card" id="card-share">
+          <h3>共享目录</h3>
+          <label>共享目录（留空则用 data\share）</label>
+          <div class="input-row">
+            <input class="input" value="D:\lvsebianxie\人工测试\data\share" readonly>
+            <button class="btn" type="button">浏览…</button>
+          </div>
+          <p class="sub">「浏览…」的弹窗出现在<b>轻享运行端主机</b><kbd>Alt</kbd>+<kbd>Tab</kbd>。用其他电脑远程管理时请直接填路径。</p>
+          <p class="sub">当前生效：D:\lvsebianxie\人工测试\data\share</p>
+          <details class="fold">
+            <summary>站点名称 / 日志（其他设置）</summary>
+            <label>站点名称</label>
+            <input class="input" value="轻享 v1.1.0" readonly>
+            <label>日志保留条数（0 为不限）</label>
+            <input class="input" type="number" value="5000" readonly>
+            <p class="sub">保存后立即生效。</p>
+          </details>
+          <div class="card-actions"><button class="btn primary" type="button">保存设置</button></div>
+        </div>
+
+        <details class="fold group-fold">
+          <summary>手机扫码 / 访问地址 / 本机入口</summary>
+          <div class="card in-fold">
+            <h3>手机扫码访问</h3>
+            <p class="sub">手机/平板：不用装任何东西，浏览器输入下面地址登录即可（把地址长按存成书签）。</p>
+            <div class="lan-urls"><code>http://192.168.120.214:8765</code></div>
+            <div class="qr-box">
+              <canvas id="pvQrCurrent" class="qr-canvas zoomable" width="170" height="170"></canvas>
+              <div class="qr-text">
+                <b>扫码用手机打开</b>
+                <p class="sub">手机扫码直接进登录页，无需手打 IP 和端口；密码对照首启卡片填一次，浏览器会记住。更换网络后该地址自动更新。</p>
+              </div>
+            </div>
+          </div>
+          <div class="card in-fold">
+            <h3>此电脑新建入口</h3>
+            <p class="sub">双击程序目录的 <code>本机-创建入口.bat</code>，桌面生成「轻享共享文件夹」，直接打开本机共享目录（不映射盘符、不产生网络位置）。</p>
+          </div>
+          <div class="card in-fold">
+            <h3>访问地址</h3>
+            <p class="sub">同一台电脑用「本机地址」；<b>手机、平板必须用「局域网地址」</b>——访问 127.0.0.1访问手机自身，无法打开。</p>
+            <div class="addr-label">本机地址（仅本机可用）</div>
+            <div class="lan-urls"><code>http://127.0.0.1:8765</code></div>
+            <div class="addr-label">局域网地址（手机 / 其他电脑用）</div>
+            <div class="lan-urls"><code>http://192.168.120.214:8765</code></div>
+            <p class="sub">浏览器输入地址进入登录页，可添加到主屏幕。</p>
+            <p class="sub warn-text">安全提示：HTTP 明文传输（无 HTTPS），仅限可信的家庭 / 办公局域网；勿做端口映射或上公网，否则账号密码可能被同网段抓包。</p>
+          </div>
+        </details>
+
+        <details class="fold group-fold">
+          <summary>右键菜单 / 开机自启</summary>
+          <div class="card in-fold">
+            <h3>右键共享文件夹<span class="tag-opt"></span></h3>
+            <p class="sub"><b>用轻享共享此文件夹</b>，无需手输路径， 把文件夹拖到程序图标上，效果相同。</p>
+            <div class="auto-row">
+              <span class="auto-state" id="cmState">当前未安装</span>
+              <button class="btn primary" type="button">安装右键菜单</button>
+            </div>
+            <p class="sub">安装后不改系统设置、不装驱动、不写系统目录，随时可一键移除。</p>
+            <p class="sub warn-text">共享位置仅有一个，若更改，旧目录不再共享，同事已映射的盘自动变为新目录。</p>
+          </div>
+          <div class="card in-fold">
+            <h3>开机自动启动<span class="tag-opt"></span></h3>
+            <p class="sub">仅「此电脑长期开机、当共享主机」时需要。平时双击程序即可，可跳过。</p>
+            <div class="auto-row">
+              <span class="auto-state" id="autoState">当前未开启</span>
+              <button class="btn primary" type="button">一键开机自启</button>
+            </div>
+            <p class="sub">开启后登录 Windows 自动共享，<b>不弹窗口、不弹浏览器</b>。</p>
+            <p class="sub tip-line">若移动程序文件夹或更新版本，请重点「一键开机自启」。</p>
+          </div>
+        </details>
+
+        <div class="card">
+          <h3>退出轻享</h3>
+          <p class="sub"><b>右键电脑右下角任务栏里的轻享图标 →「退出轻享」</b>。之后可删除整个程序文件夹（共享目录里的文件不会被删）。</p>
+          <div class="card-actions"><button class="btn danger" type="button">退出轻享（关服务）</button></div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<div class="toast hidden" id="pvToast"></div>
+
+<script>
+const QRMini = (function () {
+  // 版本 1–5 / 纠错 L：总码字、数据码字、纠错码字、对齐图案中心坐标
+  const CAP = [
+    { data: 19,  ecc: 7,  align: [] },
+    { data: 34,  ecc: 10, align: [6, 18] },
+    { data: 55,  ecc: 15, align: [6, 22] },
+    { data: 80,  ecc: 20, align: [6, 26] },
+    { data: 108, ecc: 26, align: [6, 30] }
+  ];
+  const EXP = new Uint8Array(512), LOG = new Uint8Array(256);
+  (function () {
+    let x = 1;
+    for (let i = 0; i < 255; i++) { EXP[i] = x; LOG[x] = i; x <<= 1; if (x & 0x100) x ^= 0x11d; }
+    for (let i = 255; i < 512; i++) EXP[i] = EXP[i - 255];
+  })();
+  const mul = (a, b) => (a === 0 || b === 0) ? 0 : EXP[LOG[a] + LOG[b]];
+
+  function genPoly(deg) {
+    let p = [1];
+    for (let i = 0; i < deg; i++) {
+      const n = new Array(p.length + 1).fill(0);
+      for (let j = 0; j < p.length; j++) { n[j] ^= p[j]; n[j + 1] ^= mul(p[j], EXP[i]); }
+      p = n;
+    }
+    return p;
+  }
+  function eccBytes(data, deg) {
+    const gen = genPoly(deg), res = new Uint8Array(deg);
+    for (let i = 0; i < data.length; i++) {
+      const f = data[i] ^ res[0];
+      for (let j = 0; j < deg - 1; j++) res[j] = res[j + 1] ^ mul(gen[j + 1], f);
+      res[deg - 1] = mul(gen[deg], f);
+    }
+    return res;
+  }
+  function toBytes(text) {
+    const out = [];
+    for (let i = 0; i < text.length; i++) {
+      const c = text.charCodeAt(i);
+      if (c < 0x80) out.push(c);
+      else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));
+      else out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+    }
+    return out;
+  }
+  function chooseVersion(n) {
+    for (let v = 1; v <= CAP.length; v++) {
+      if (4 + 8 + 8 * n + 4 <= CAP[v - 1].data * 8) return v;
+    }
+    return 0;
+  }
+  function encode(bytes, ver) {
+    const cap = CAP[ver - 1], bits = [];
+    const push = (v, len) => { for (let k = len - 1; k >= 0; k--) bits.push((v >> k) & 1); };
+    push(4, 4);                       // 模式指示符：Byte
+    push(bytes.length, 8);            // 版本 1–9 的字符计数是 8 位
+    for (const b of bytes) push(b, 8);
+    const capBits = cap.data * 8;
+    for (let i = 0; i < 4 && bits.length < capBits; i++) bits.push(0);   // 终止符
+    while (bits.length % 8) bits.push(0);
+    const out = [];
+    for (let i = 0; i < bits.length; i += 8) {
+      let v = 0;
+      for (let j = 0; j < 8; j++) v = (v << 1) | bits[i + j];
+      out.push(v);
+    }
+    for (let i = 0; out.length < cap.data; i++) out.push(i % 2 ? 0x11 : 0xec);  // 填充码字
+    return out;
+  }
+  // 纠错级别 L(01) + 掩码 0，走 BCH(15,5) 再异或 0x5412
+  function formatBits(mask) {
+    const data = (1 << 3) | mask;
+    let rem = data;
+    for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
+    return ((data << 10) | rem) ^ 0x5412;
+  }
+
+  function build(text) {
+    const bytes = toBytes(text);
+    const ver = chooseVersion(bytes.length);
+    if (!ver) return null;                                  // 超长就不画，页面仍显示文字地址
+    const cap = CAP[ver - 1];
+    const all = encode(bytes, ver).concat(Array.from(eccBytes(encode(bytes, ver), cap.ecc)));
+    const size = ver * 4 + 17;
+    const mod = new Uint8Array(size * size);
+    const fn = new Uint8Array(size * size);                 // 1 = 功能图案，数据填充要跳过
+    const set = (r, c, dark) => {
+      if (r < 0 || c < 0 || r >= size || c >= size) return;
+      mod[r * size + c] = dark ? 1 : 0;
+      fn[r * size + c] = 1;
+    };
+    // 三个定位图案 + 分隔符
+    for (const [or_, oc] of [[0, 0], [0, size - 7], [size - 7, 0]]) {
+      for (let r = -1; r <= 7; r++) for (let c = -1; c <= 7; c++) {
+        const ring = (r >= 0 && r <= 6 && (c === 0 || c === 6)) || (c >= 0 && c <= 6 && (r === 0 || r === 6));
+        const core = r >= 2 && r <= 4 && c >= 2 && c <= 4;
+        set(or_ + r, oc + c, (ring || core) ? 1 : 0);
+      }
+    }
+    // 定时图案
+    for (let t = 8; t < size - 8; t++) { set(6, t, t % 2 === 0 ? 1 : 0); set(t, 6, t % 2 === 0 ? 1 : 0); }
+    // 对齐图案（跳过与定位图案重叠的三处）
+    const al = cap.align;
+    for (const ar of al) for (const ac of al) {
+      if ((ar <= 8 && ac <= 8) || (ar <= 8 && ac >= size - 9) || (ar >= size - 9 && ac <= 8)) continue;
+      for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) {
+        set(ar + dr, ac + dc, Math.max(Math.abs(dr), Math.abs(dc)) !== 1 ? 1 : 0);
+      }
+    }
+    set(size - 8, 8, 1);                                    // 固定暗模块
+    // 格式信息占位（先占住位置，避免数据写进来）
+    // 注意：格式信息是"沿定位图案外缘"铺开的，第一副本在列 8 的上段 + 行 8 的左段，
+    // 写成 [行, 列]，顺序对应 bit0→bit14。
+    const fmtPos = [];
+    for (let i = 0; i <= 5; i++) fmtPos.push([i, 8]);              // bit0..5：行 0..5，列 8
+    fmtPos.push([7, 8], [8, 8], [8, 7]);                           // bit6, bit7, bit8
+    for (let i = 9; i <= 14; i++) fmtPos.push([8, 14 - i]);        // bit9..14：行 8，列 5..0
+    for (let i = 0; i <= 7; i++) fmtPos.push([8, size - 1 - i]);   // 第二副本 bit0..7：行 8，右侧往左
+    for (let i = 8; i <= 14; i++) fmtPos.push([size - 15 + i, 8]); // 第二副本 bit8..14：列 8，下方往上
+    for (const p of fmtPos) set(p[0], p[1], 0);
+    // 数据按两列一组蛇形填充，掩码 0：(行+列) 为偶数则翻转
+    let idx = 0;
+    const total = all.length * 8;
+    const rest = [];                                        // 余位（凑不满一个码字的位置）
+    for (let right = size - 1; right >= 1; right -= 2) {
+      if (right === 6) right = 5;                           // 跳过垂直定时列
+      for (let vert = 0; vert < size; vert++) {
+        for (let j = 0; j < 2; j++) {
+          const col = right - j;
+          const row = ((right + 1) & 2) === 0 ? size - 1 - vert : vert;
+          if (fn[row * size + col]) continue;
+          if (idx < total) {
+            const bit = (all[idx >> 3] >> (7 - (idx & 7))) & 1;
+            mod[row * size + col] = bit ^ (((row + col) % 2 === 0) ? 1 : 0);
+            idx++;
+          } else {
+            // 余位：规范要求保持亮、且不参与掩码（python-qrcode 会给余位也套掩码，
+            // 那不影响解码，但逐个模块比对时要排除）
+            rest.push([row, col]);
+          }
+        }
+      }
+    }
+    // 写回格式信息（两处副本各 15 位，低位在前）
+    const fbits = formatBits(0);
+    for (let m = 0; m < fmtPos.length; m++) {
+      const p = fmtPos[m];
+      mod[p[0] * size + p[1]] = (fbits >> (m % 15)) & 1;
+    }
+    return { size, version: ver, modules: mod, codewords: all, remainder: rest };
+  }
+
+  function draw(canvas, text, px) {
+    const q = build(text);
+    if (!q || !canvas) return false;
+    const margin = 4, total = q.size + margin * 2;
+    const scale = Math.max(2, Math.floor((px || 148) / total));
+    canvas.width = canvas.height = total * scale;
+    canvas.style.width = canvas.style.height = (total * scale) + 'px';
+    const g = canvas.getContext('2d');
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, 0, canvas.width, canvas.height);
+    g.fillStyle = '#111827';
+    for (let r = 0; r < q.size; r++) for (let c = 0; c < q.size; c++) {
+      if (q.modules[r * q.size + c]) g.fillRect((c + margin) * scale, (r + margin) * scale, scale, scale);
+    }
+    return true;
+  }
+
+  return { build, draw };
+})();
+
+(function () {
+  var QR_URL = 'http://192.168.120.214:8765/';
+  try {
+    QRMini.draw(document.getElementById('pvQrProposal'), QR_URL, 170);
+    QRMini.draw(document.getElementById('pvQrCurrent'), QR_URL, 170);
+  } catch (e) {}
+
+  var params = new URLSearchParams(location.search);
+  var view = params.get('view') === 'current' ? 'current' : 'proposal';
+  function applyView() {
+    document.querySelectorAll('.pv-tab').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.view === view);
+    });
+    document.getElementById('viewProposal').classList.toggle('hidden', view !== 'proposal');
+    document.getElementById('viewCurrent').classList.toggle('hidden', view !== 'current');
+  }
+  document.querySelectorAll('.pv-tab').forEach(function (b) {
+    b.addEventListener('click', function () { view = b.dataset.view; applyView(); });
+  });
+  applyView();
+
+  var toastEl = document.getElementById('pvToast');
+  var timer = null;
+  function pvToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.remove('hidden');
+    clearTimeout(timer);
+    timer = setTimeout(function () { toastEl.classList.add('hidden'); }, 2400);
+  }
+  document.getElementById('appView').addEventListener('click', function (e) {
+    if (e.target.closest('.pv-switch')) return;
+    var hit = e.target.closest('button, .qr-canvas, .qr-frame');
+    if (hit) pvToast('静态预览：按钮只作展示，不会真的保存或修改设置');
+  });
+})();
+</script>
+</body>
+</html>
