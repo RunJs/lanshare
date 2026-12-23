@@ -50,7 +50,7 @@ LOG_PATH = os.path.join(DATA_DIR, "server.log")
 LOG_MAX_BYTES = 2 * 1024 * 1024          # 超过即轮转为 server.log.1，避免无限增长
 INITIAL_PW_PATH = os.path.join(DATA_DIR, "初始密码.txt")
 PRODUCT = "轻享"
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 IS_WINDOWS = (os.name == "nt")
 ctypes = None
@@ -135,7 +135,7 @@ LOG_QUIET_DAV_METHODS = frozenset({"OPTIONS", "PROPFIND", "LOCK", "UNLOCK"})
 SHARE_CHANGE = {"rev": 0, "action": "", "detail": "", "by": "", "ts": 0}
 SHARE_CHANGE_LOCK = threading.Lock()
 SHARE_CHANGE_ACTIONS = frozenset({
-    "上传文件", "分块上传完成", "新建文件夹", "重命名", "删除",
+    "上传文件", "分块上传完成", "新建文件夹", "重命名", "删除", "永久删除",
     "WebDAV 上传", "WebDAV 删除", "WebDAV 新建文件夹", "WebDAV 重命名", "WebDAV 复制",
 })
 
@@ -1912,6 +1912,200 @@ def is_tmp_name(name):
     return name.startswith(TMP_PREFIX)
 
 
+# ---------------------------------------------------------------------------
+# 删除保护：共享文件一律移入本机 Windows 回收站（2026-12-23 误删事故后新增）
+#
+# 约定：
+#   - 无论谁删（本机管理员、同事、WebDAV），网页/WebDAV 删除共享内容都调用
+#     recycle_one()：SHFileOperationW + FOF_ALLOWUNDO 把文件/文件夹移入主机回收站，
+#     可在资源管理器回收站里「还原」；不再直接 os.remove / shutil.rmtree。
+#   - 只有确认已经进了回收站才算删除成功；非固定磁盘、回收站被关闭、内容超过该盘
+#     回收站容量上限、文件被占用等情况一律返回失败原因，绝不静默改为永久删除。
+#   - 程序自己的临时文件（.qs~tmp_* 上传中间文件、分块目录、打包 zip）仍走
+#     _drop / rmtree 直接清理，不污染回收站。
+# ---------------------------------------------------------------------------
+FO_DELETE = 3
+FOF_SILENT = 0x0004
+FOF_NOCONFIRMATION = 0x0010
+FOF_ALLOWUNDO = 0x0040
+FOF_NOERRORUI = 0x0400
+DRIVE_FIXED = 3
+RECYCLE_MARGIN = 1024 * 1024   # 容量判断留 1 MB 余量：宁可拒绝，也不让系统静默永久删除
+
+if IS_WINDOWS and ctypes is not None and wintypes is not None:
+    class _SHFILEOPSTRUCTW(ctypes.Structure):
+        _fields_ = [
+            ("hwnd", wintypes.HWND),
+            ("wFunc", wintypes.UINT),
+            ("pFrom", wintypes.LPCWSTR),
+            ("pTo", wintypes.LPCWSTR),
+            ("fFlags", ctypes.c_ushort),
+            ("fAnyOperationsAborted", wintypes.BOOL),
+            ("hNameMappings", ctypes.c_void_p),
+            ("lpszProgressTitle", wintypes.LPCWSTR),
+        ]
+
+
+def _recycle_drive_root(path):
+    """本机盘符根（如 E:\\）；UNC/相对盘符返回空串。"""
+    drive = os.path.splitdrive(os.path.abspath(path))[0]
+    if re.match(r"^[A-Za-z]:$", drive or ""):
+        return drive.upper() + "\\"
+    return ""
+
+
+def _recycle_tree_size(path):
+    """估算进回收站占用的空间：按 4KB 簇向上取整，忽略上传临时文件。"""
+    def one(p):
+        try:
+            return ((os.path.getsize(p) + 4095) // 4096) * 4096
+        except OSError:
+            return 0
+    if os.path.isdir(path):
+        total = 4096
+        for folder, dirs, files in os.walk(path):
+            total += 4096 * len(dirs)
+            for fn in files:
+                if not is_tmp_name(fn):
+                    total += one(os.path.join(folder, fn))
+        return total
+    return one(path)
+
+
+def _recycle_policy(path):
+    """查当前用户该磁盘的回收站设置，返回 (容量上限字节, 拒绝原因)。
+
+    上限 <=0 表示注册表未配置上限（跳过容量判断）；原因非空表示回收站不可用。
+    读不到注册表/非 Windows 不在这里报错，由 recycle_one 兜底。
+    """
+    try:
+        import winreg
+    except Exception:
+        return 0, ""
+    # 组策略「不将文件移到回收站」
+    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            with winreg.OpenKey(hive, r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer") as k:
+                v, _ = winreg.QueryValueEx(k, "NoRecycleFiles")
+                if int(v):
+                    return 0, "系统策略已关闭回收站（不将文件移到回收站），已取消删除"
+        except (OSError, ValueError):
+            pass
+    root = _recycle_drive_root(path)
+    if not root:
+        return 0, ""
+    # 卷 GUID → HKCU\...\BitBucket\Volume\{GUID} 下的 MaxCapacity(MB) / NukeOnDelete
+    guid = ""
+    try:
+        buf = ctypes.create_unicode_buffer(128)
+        if ctypes.windll.kernel32.GetVolumeNameForVolumeMountPointW(root, buf, 128):
+            m = re.search(r"\{([0-9a-fA-F-]+)\}", buf.value)
+            if m:
+                guid = m.group(0).lower()   # 保留花括号，注册表键名是 {GUID}
+    except Exception:
+        pass
+    if not guid:
+        return 0, ""
+    max_mb, nuke = 0, 0
+    try:
+        sub = r"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume" + "\\" + guid
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, sub) as k:
+            try:
+                max_mb = int(winreg.QueryValueEx(k, "MaxCapacity")[0])
+            except (OSError, ValueError):
+                max_mb = 0
+            try:
+                nuke = int(winreg.QueryValueEx(k, "NukeOnDelete")[0])
+            except (OSError, ValueError):
+                nuke = 0
+    except OSError:
+        pass
+    if nuke:
+        return 0, "本机回收站已关闭（勾选了「不将文件移到回收站」），已取消删除"
+    if max_mb > 0:
+        return max_mb * 1024 * 1024, ""
+    # 该卷没有 MaxCapacity 记录（新用户配置可能还没写过）：按约 5% 盘容量保守估算，
+    # 宁可多拦一次，也不让超过回收站上限的文件被系统静默永久删除。
+    try:
+        total = shutil.disk_usage(root).total
+    except OSError:
+        total = 0
+    return (int(total * 0.05) if total > 0 else 0), ""
+
+
+def recycle_one(path):
+    """把单个文件/文件夹移入本机回收站。返回 (是否成功, 失败原因)。
+
+    失败时原文件保持不动；绝不退化为 os.remove / rmtree 永久删除。
+    """
+    if not IS_WINDOWS or ctypes is None or wintypes is None:
+        return False, "仅 Windows 支持回收站，已取消删除"
+    if not os.path.lexists(path):
+        return False, "文件不存在或已被移走"
+    root = _recycle_drive_root(path)
+    if not root:
+        return False, "该位置不是本机磁盘目录，无法移入回收站，已取消删除"
+    try:
+        dtype = ctypes.windll.kernel32.GetDriveTypeW(root)
+    except Exception:
+        dtype = 0
+    if dtype != DRIVE_FIXED:
+        return False, "共享位置不在本机固定磁盘（U 盘/移动硬盘/网络位置），无法移入回收站，已取消删除"
+    max_bytes, reason = _recycle_policy(path)
+    if reason:
+        return False, reason
+    need = _recycle_tree_size(path)
+    if max_bytes and need + RECYCLE_MARGIN > max_bytes:
+        return False, ("内容大小约 %s，超过本机回收站容量上限 %s，未删除；"
+                       "请在回收站属性里调大该磁盘的容量上限后再删"
+                       % (format_size(need), format_size(max_bytes)))
+    shell32 = ctypes.windll.shell32
+    ole32 = ctypes.windll.ole32
+    shell32.SHFileOperationW.argtypes = [ctypes.POINTER(_SHFILEOPSTRUCTW)]
+    shell32.SHFileOperationW.restype = ctypes.c_int
+    inited = False
+    try:
+        # SHFileOperation 在 STA 线程里最稳；请求线程默认未初始化 COM
+        hr = ole32.CoInitializeEx(None, 0x2)   # COINIT_APARTMENTTHREADED
+        if hr in (0, 1):
+            inited = True
+    except Exception:
+        pass
+    try:
+        # pFrom 必须以双 NUL 结尾
+        buf = ctypes.create_unicode_buffer(path + "\x00")
+        op = _SHFILEOPSTRUCTW()
+        op.hwnd = None
+        op.wFunc = FO_DELETE
+        op.pFrom = ctypes.cast(buf, wintypes.LPCWSTR)
+        op.pTo = None
+        op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT
+        res = shell32.SHFileOperationW(ctypes.byref(op))
+        aborted = bool(op.fAnyOperationsAborted)
+    except Exception as e:
+        return False, "移入回收站失败：%s" % e
+    finally:
+        if inited:
+            try:
+                ole32.CoUninitialize()
+            except Exception:
+                pass
+    if res == 0 and not aborted and not os.path.lexists(path):
+        return True, ""
+    if not os.path.lexists(path):
+        # 路径已不在但 API 返回异常：不能断定已进回收站，让用户去确认
+        return False, "移入回收站状态异常（错误码 %#x），请到本机回收站确认" % res
+    if res in (32, 33):
+        return False, "文件正被其他程序使用，请关闭后重试"
+    if res == 5:
+        return False, "没有删除权限"
+    if res == 0x78 or aborted:
+        return False, "移入回收站被取消，文件未删除"
+    if res == 0:
+        return False, "文件未能移入回收站，未删除"
+    return False, "移入回收站失败（错误码 %#x），文件未删除" % res
+
+
 def normalize_upload_rel(name):
     """把浏览器文件名规范成共享目录内的相对路径（支持文件夹上传）。"""
     parts = []
@@ -2728,10 +2922,12 @@ class Handler(BaseHTTPRequestHandler):
         if path == share_root() or not os.path.exists(path):
             self.send_dav_status(404)
             return
-        if os.path.isdir(path):
-            shutil.rmtree(path)
-        else:
-            os.remove(path)
+        # 与网页删除一致：移入本机回收站；无法回收则拒绝（不永久删除）
+        ok, reason = recycle_one(path)
+        if not ok:
+            self.action = "WebDAV 删除"
+            self.detail = "%s | %s" % (self.dav_rel(), reason)
+            raise HTTPError(403, reason)
         self.action = "WebDAV 删除"
         self.send_dav_status(204)
 
@@ -3174,7 +3370,8 @@ class Handler(BaseHTTPRequestHandler):
             user = self.require("delete")
             self.action = "删除"
             body = self.read_json()
-            self.delete(body.get("p", ""), body.get("items", []), bool(body.get("dry_run")))
+            self.delete(body.get("p", ""), body.get("items", []),
+                        bool(body.get("dry_run")), bool(body.get("force")))
             return
         if r == "/api/users":
             self.require(admin=True)
@@ -3645,7 +3842,7 @@ class Handler(BaseHTTPRequestHandler):
         self.detail = "%s → %s" % (old, new)
         self.send_json({"ok": True})
 
-    def delete(self, rel, items, dry_run=False):
+    def delete(self, rel, items, dry_run=False, force=False):
         parent, _ = safe_rel(rel)
         root = share_root()
         if not isinstance(items, list) or not items:
@@ -3672,33 +3869,54 @@ class Handler(BaseHTTPRequestHandler):
             self.action = "确认删除"
             self.send_json({"ok": True, "items": detail})
             return
-        deleted, failed = [], []
+        deleted, recycled, permanent, failed = [], [], [], []
         for item in items:
             name = str(item).replace("\\", "/")
             if "/" in name or name in ("", ".", ".."):
                 continue
             target = os.path.realpath(os.path.join(parent, name))
             if target == root or not target.startswith(root + os.sep) or not os.path.exists(target):
-                failed.append({"name": name, "reason": "文件不存在或已被移走"})
+                failed.append({"name": name, "reason": "文件不存在或已被移走", "can_force": False})
                 continue
+            try:
+                # 默认一律移入本机回收站；不能回收时先失败并交回前端说明原因，
+                # 由用户明确二次确认（force=True）后才允许永久删除（仅防误删，不夺删除权）。
+                ok, reason = recycle_one(target)
+            except Exception as e:
+                ok, reason = False, "移入回收站失败：%s" % e
+            if ok:
+                deleted.append(name)
+                recycled.append(name)
+                continue
+            if not force:
+                failed.append({"name": name, "reason": reason,
+                               "can_force": reason != "文件不存在或已被移走"})
+                continue
+            # 用户已知晓原因并明确确认「仍要永久删除」
             try:
                 if os.path.isdir(target):
                     shutil.rmtree(target)
                 else:
                     os.remove(target)
                 deleted.append(name)
+                permanent.append(name)
             except PermissionError:
-                failed.append({"name": name, "reason": "文件被占用或无权限，请关闭相关程序重试"})
+                failed.append({"name": name, "reason": "文件被占用或无权限，请关闭相关程序重试", "can_force": False})
             except OSError as e:
                 if getattr(e, "winerror", None) in (32, 33):
-                    reason = "文件正被其他程序使用，请关闭后重试"
+                    why = "文件正被其他程序使用，请关闭后重试"
                 elif getattr(e, "errno", None) in (13, 1):
-                    reason = "没有删除权限"
+                    why = "没有删除权限"
                 else:
-                    reason = "删除失败：文件被占用或路径不可写"
-                failed.append({"name": name, "reason": reason})
-        self.detail = rel + " | 成功：" + ", ".join(deleted) + ("；失败：" + ", ".join(f["name"] for f in failed) if failed else "")
-        self.send_json({"ok": True, "deleted": deleted, "failed": failed})
+                    why = "永久删除失败：文件被占用或路径不可写"
+                failed.append({"name": name, "reason": why, "can_force": False})
+        if permanent:
+            self.action = "永久删除"
+        self.detail = (rel + " | 成功：" + ", ".join(deleted)
+                       + ("（其中永久删除：" + ", ".join(permanent) + "）" if permanent else "")
+                       + ("；失败：" + ", ".join(f["name"] for f in failed) if failed else ""))
+        self.send_json({"ok": True, "deleted": deleted, "recycled": recycled,
+                        "permanent": permanent, "failed": failed})
 
     def download(self, rel, items_raw):
         parent, _ = safe_rel(rel)

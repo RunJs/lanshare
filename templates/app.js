@@ -839,6 +839,24 @@ async function commitRename() {
     if (now) now.focus();
   }
 }
+function delFailTags(list) {
+  return list.map(f => '<span class="tag">' + esc(f.name) + '：' + esc(f.reason) + '</span>').join('');
+}
+async function forceDelete(names) {
+  let d;
+  try {
+    d = await api('/api/delete', { method: 'POST', json: { p: state.path, items: names, force: true } });
+  } catch (e) { toast(e.message, 3600); return; }
+  loadFiles(state.path);
+  const done = (d.permanent || []).length;
+  if (d.failed && d.failed.length) {
+    const html = '<p>以下 ' + d.failed.length + ' 项未能永久删除：</p><div>' + delFailTags(d.failed) + '</div>' +
+      (done ? '<p class="sub">其余 ' + done + ' 项已永久删除。</p>' : '');
+    setTimeout(() => showModal('永久删除失败', html, async () => {}, true), 80);
+  } else {
+    toast('已永久删除 ' + done + ' 个项目');
+  }
+}
 async function doDelete(names) {
   if (!names.length) return toast('请先选择要删除的项目');
   let detail = [];
@@ -852,18 +870,29 @@ async function doDelete(names) {
     if (x.is_dir) return '<li>文件夹「' + esc(x.name) + '」<span class="sub">含 ' + x.files + ' 个文件、' + x.dirs + ' 个子文件夹</span></li>';
     return '<li>文件「' + esc(x.name) + '」</li>';
   }).join('');
-  showModal('确认删除',
-    '<p>将删除 <b>' + detail.length + '</b> 个项目，共 <b>' + totalFiles + '</b> 个文件。此操作不可恢复。</p>' +
+  showModal('确认删除本机文件？',
+    '<p>将删除 <b>' + detail.length + '</b> 个项目，共 <b>' + totalFiles + '</b> 个文件。你电脑的本地文件将移入回收站。</p>' +
     '<ul style="margin:8px 0 0 18px;padding:0;line-height:1.9">' + rows + '</ul>', async () => {
       const d = await api('/api/delete', { method: 'POST', json: { p: state.path, items: names } });
       loadFiles(state.path);
-      if (d.failed && d.failed.length) {
-        const html = '<p>以下 ' + d.failed.length + ' 项未能删除：</p><div>' +
-          d.failed.map(f => '<span class="tag">' + esc(f.name) + '：' + esc(f.reason) + '</span>').join('') +
-          '</div><p class="sub">其余 ' + d.deleted.length + ' 项已删除。</p>';
+      const failed = d.failed || [];
+      const forceable = failed.filter(f => f.can_force);
+      const hardFail = failed.filter(f => !f.can_force);
+      const doneCount = (d.deleted || []).length;
+      if (forceable.length) {
+        // 无法进回收站（容量/回收站关闭/非固定盘等）：说明原因，由用户二次确认后才永久删除
+        const html = '<p>以下 ' + forceable.length + ' 项无法移入回收站：</p><div>' + delFailTags(forceable) + '</div>' +
+          (hardFail.length ? '<p class="sub">另有 ' + hardFail.length + ' 项未能删除：</p><div>' + delFailTags(hardFail) + '</div>' : '') +
+          (doneCount ? '<p class="sub">其余 ' + doneCount + ' 项已移入回收站。</p>' : '') +
+          '<p>仍要永久删除这 ' + forceable.length + ' 项吗？<b>永久删除后无法恢复。</b></p>';
+        setTimeout(() => showModal('无法移入回收站，仍要删除？', html,
+          async () => { await forceDelete(forceable.map(f => f.name)); }), 80);
+      } else if (hardFail.length) {
+        const html = '<p>以下 ' + hardFail.length + ' 项未能删除：</p><div>' + delFailTags(hardFail) + '</div>' +
+          (doneCount ? '<p class="sub">其余 ' + doneCount + ' 项已移入回收站。</p>' : '');
         setTimeout(() => showModal('部分项目删除失败', html, async () => {}, true), 80);
       } else {
-        toast('已删除 ' + d.deleted.length + ' 个项目');
+        toast('已移入回收站 ' + doneCount + ' 个项目');
       }
     });
 }
@@ -1439,7 +1468,7 @@ const SHARE_VERB = {
   "新建文件夹": "新建了文件夹", "WebDAV 新建文件夹": "新建了文件夹",
   "重命名": "重命名了文件", "WebDAV 重命名": "重命名了文件",
   "WebDAV 复制": "复制了文件",
-  "删除": "删除了文件", "WebDAV 删除": "删除了文件",
+  "删除": "删除了文件", "永久删除": "永久删除了文件", "WebDAV 删除": "删除了文件",
   "切换共享目录": "更换了共享位置"
 };
 function markFilesNews(on) {
